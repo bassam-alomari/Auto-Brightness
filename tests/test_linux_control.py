@@ -2,15 +2,22 @@ from pathlib import Path
 import tempfile
 import unittest
 from threading import Event
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from room_brightness.linux_control import Backlight, DdcDisplay, main, run_session
+from room_brightness.control_session import Decision
+from room_brightness.linux_control import (
+    Backlight,
+    DdcDisplay,
+    DisplayDisconnected,
+    check_write,
+    main,
+    run_session,
+)
+from room_brightness.settings import DEFAULTS
 
 
 class LinuxBacklightTests(unittest.TestCase):
     def test_restore_keeps_external_manual_adjustment(self):
-        from unittest.mock import Mock
-
         reading = {"level": 40, "confidence": 1, "score": 0}
         for final, expected in ((80, [80, 40]), (55, [80])):
             device = Mock()
@@ -62,3 +69,117 @@ class LinuxBacklightTests(unittest.TestCase):
                 backlight.write(80)
             with self.assertRaises(ValueError):
                 backlight.write(0)
+
+
+class LinuxSessionRegressions(unittest.TestCase):
+    reading = {"level": 40, "confidence": 1, "score": 0}
+
+    def test_reconnection_discards_old_pair_and_honors_manual_brightness(self):
+        device = Mock()
+        device.read.side_effect = [40, DisplayDisconnected(), 60]
+        device.require_connected.side_effect = [DisplayDisconnected(), None]
+        stop = Event()
+        reports = []
+
+        def report(row):
+            reports.append(row)
+            if "paused" not in row:
+                stop.set()
+
+        with (
+            patch("room_brightness.linux_control.capture", return_value=self.reading) as sample,
+            patch.object(stop, "wait", return_value=False),
+        ):
+            run_session("/dev/video0", device, stop, report, monitor=False)
+        self.assertEqual(sample.call_count, 4)
+        self.assertIn("Display disconnected", reports[0]["paused"])
+        self.assertEqual(reports[1]["reason"], "manual_hold")
+        self.assertEqual(reports[1]["current"], 60)
+        device.write.assert_not_called()
+
+    def test_stable_camera_retries_the_entire_pair(self):
+        device = Mock()
+        device.read.return_value = 40
+        stop = Event()
+        reports = []
+
+        def report(row):
+            reports.append(row)
+            if "paused" not in row:
+                stop.set()
+
+        with (
+            patch("room_brightness.linux_control.Path") as path,
+            patch(
+                "room_brightness.linux_control.capture",
+                side_effect=[
+                    self.reading,
+                    FileNotFoundError(),
+                    self.reading,
+                    self.reading,
+                ],
+            ) as sample,
+            patch.object(stop, "wait", return_value=False),
+        ):
+            camera = path.return_value
+            camera.exists.side_effect = [True, False]
+            camera.is_symlink.return_value = True
+            run_session("/dev/video0", device, stop, report)
+        self.assertEqual(sample.call_count, 4)
+        self.assertIn("Camera disconnected", reports[0]["paused"])
+        device.write.assert_not_called()
+
+    def test_suspend_discards_pair_before_deciding(self):
+        device = Mock()
+        device.read.return_value = 40
+        stop = Event()
+        reports = []
+
+        def report(row):
+            reports.append(row)
+            if "paused" not in row:
+                stop.set()
+
+        with (
+            patch("room_brightness.linux_control.capture", return_value=self.reading) as sample,
+            patch("room_brightness.linux_control.time.CLOCK_BOOTTIME", 7, create=True),
+            patch(
+                "room_brightness.linux_control.time.clock_gettime",
+                side_effect=[0, 10, 10, 10],
+                create=True,
+            ),
+            patch("room_brightness.linux_control.time.monotonic", return_value=0),
+        ):
+            run_session("/dev/video0", device, stop, report)
+        self.assertEqual(sample.call_count, 4)
+        self.assertIn("System resumed", reports[0]["paused"])
+        self.assertEqual(len(reports), 2)
+
+    def test_stability_slows_capture_and_light_change_resets_interval(self):
+        device = Mock()
+        device.read.return_value = 40
+        stop = Event()
+        brighter = dict(self.reading, level=55)
+        with (
+            patch(
+                "room_brightness.linux_control.capture",
+                side_effect=[self.reading] * 6 + [brighter] * 2,
+            ) as capture,
+            patch("room_brightness.linux_control.ControlSession") as session,
+            patch("room_brightness.linux_control.power_mode", return_value="ac"),
+            patch.object(stop, "wait", side_effect=[False, False, False, True]) as wait,
+        ):
+            session.return_value.evaluate.return_value = Decision(40, 40, "image_curve")
+            run_session("/dev/video0", device, stop, lambda row: None)
+        base = DEFAULTS["interval_ac"]
+        self.assertEqual(
+            [call.args[0] for call in wait.call_args_list], [base, base, 2 * base, base]
+        )
+        self.assertEqual(capture.call_count, 8)
+
+    def test_write_check_restores_native_value_even_if_test_verification_fails(self):
+        device = Mock()
+        device.native_levels.side_effect = [(127, 255), (139, 255), (139, 255), (127, 255)]
+        with self.assertRaisesRegex(RuntimeError, "test brightness"):
+            check_write(device)
+        self.assertEqual([call.args[0] for call in device.set_native.call_args_list], [140, 127])
