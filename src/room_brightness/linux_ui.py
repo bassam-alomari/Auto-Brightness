@@ -73,19 +73,24 @@ class LinuxWindow(QWidget):
         self.curve = QComboBox()
         self.curve.addItems(list(CURVES))
         self.low, self.high = QSpinBox(), QSpinBox()
-        for field, key, default in ((self.low, "low", 10), (self.high, "high", 80)):
+        for field in (self.low, self.high):
             field.setRange(1, 100)
-            value = saved.get(key)
-            field.setValue(value if type(value) is int else default)
         if isinstance(saved.get("camera"), str):
             self.camera.setCurrentIndex(self.camera.findText(saved["camera"]))
-        curve = saved.get("curve")
-        if isinstance(curve, str) and self.curve.findText(curve) >= 0:
-            self.curve.setCurrentText(curve)
         if isinstance(saved.get("display"), str):
             self.display.setCurrentIndex(self.display.findData(saved["display"]))
         if isinstance(saved.get("edid"), str):
             self.edid.setText(saved["edid"])
+        profiles = saved.get("display_profiles")
+        self.display_profiles = profiles if isinstance(profiles, dict) else {}
+        self.active_profile = self.profile_key()
+        if self.active_profile and self.active_profile not in self.display_profiles:
+            self.display_profiles[self.active_profile] = {
+                key: saved[key] for key in ("curve", "low", "high") if key in saved
+            }
+        self.load_profile()
+        self.display.currentIndexChanged.connect(self.switch_profile)
+        self.edid.editingFinished.connect(self.switch_profile)
         self.check = QPushButton("Check compatibility (read-only)")
         self.write_check = QPushButton("Test brightness change and restore")
         self.start = QPushButton("Start")
@@ -122,6 +127,43 @@ class LinuxWindow(QWidget):
         self.done.connect(lambda: self.set_busy(False))
         self.set_busy(False)
 
+    def profile_key(self):
+        target = self.display.currentData()
+        if target == "ddc":
+            edid = self.edid.text().strip().lower()
+            if len(edid) != 256 or any(char not in "0123456789abcdef" for char in edid):
+                return None
+            return "edid:" + edid
+        return target
+
+    def remember_profile(self):
+        if self.active_profile and self.low.value() < self.high.value():
+            self.display_profiles[self.active_profile] = {
+                "curve": self.curve.currentText(),
+                "low": self.low.value(),
+                "high": self.high.value(),
+            }
+
+    def load_profile(self):
+        values = self.display_profiles.get(self.active_profile)
+        values = values if isinstance(values, dict) else {}
+        low, high = values.get("low"), values.get("high")
+        if type(low) is not int or type(high) is not int or not 1 <= low < high <= 100:
+            low, high = 10, 80
+        self.low.setValue(low)
+        self.high.setValue(high)
+        curve = values.get("curve")
+        self.curve.setCurrentText(
+            curve if isinstance(curve, str) and curve in CURVES else next(iter(CURVES))
+        )
+
+    def switch_profile(self):
+        target = self.profile_key()
+        if target != self.active_profile:
+            self.remember_profile()
+            self.active_profile = target
+            self.load_profile()
+
     def refresh_devices(self):
         from collections import Counter
 
@@ -133,6 +175,7 @@ class LinuxWindow(QWidget):
         self.camera.addItems([str(path) for path in cameras])
         if camera:
             self.camera.setCurrentIndex(self.camera.findText(camera))
+        blocked = self.display.blockSignals(True)
         self.display.clear()
         for path in sorted(Path("/sys/class/backlight").glob("*")):
             self.display.addItem(path.name, str(path))
@@ -151,6 +194,9 @@ class LinuxWindow(QWidget):
         self.display.addItem("External monitor (manual EDID)", "ddc")
         if target is not None:
             self.display.setCurrentIndex(self.display.findData(target))
+        self.display.blockSignals(blocked)
+        if hasattr(self, "active_profile"):
+            self.switch_profile()
 
     def set_busy(self, busy):
         for control in (
@@ -189,11 +235,13 @@ class LinuxWindow(QWidget):
         external = target == "ddc" or target.startswith("edid:")
         edid = target[5:] if target.startswith("edid:") else self.edid.text().strip()
         monitor, restore = self.monitor.isChecked(), self.restore.isChecked()
+        self.switch_profile()
         curve, low, high = self.curve.currentText(), self.low.value(), self.high.value()
         if low >= high:
             self.details.setText("Minimum brightness must be below maximum.")
             return
         if not check:
+            self.remember_profile()
             try:
                 self.settings_path.parent.mkdir(parents=True, exist_ok=True)
                 write_atomic(
@@ -206,6 +254,7 @@ class LinuxWindow(QWidget):
                             curve=curve,
                             low=low,
                             high=high,
+                            display_profiles=self.display_profiles,
                         )
                     ),
                 )
