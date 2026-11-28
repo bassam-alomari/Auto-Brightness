@@ -179,6 +179,8 @@ def run_session(
 
     session = ControlSession(controller, device.read, write, monitor=monitor)
     waiting_for_display = False
+    stable_count = 0
+    stable_level = None
     try:
         while not stop.is_set():
             if waiting_for_display:
@@ -203,6 +205,7 @@ def run_session(
             except FileNotFoundError:
                 if not watch or not stable_camera or camera_path.exists():
                     raise
+                stable_count, stable_level = 0, None
                 report({"paused": "Camera disconnected. Waiting for the selected camera."})
                 if stop.wait(2):
                     return
@@ -212,16 +215,19 @@ def run_session(
                 boot_started is not None
                 and time.clock_gettime(clock) - boot_started > capture_ms / 1000 + 1
             ):
+                stable_count, stable_level = 0, None
                 report({"paused": "System resumed. Discarded the old camera readings."})
                 continue
             write_ms = None
             decision_started = time.monotonic()
+            reading = average_pair(first, second)
             try:
-                decision = session.evaluate(average_pair(first, second), generation, stop.is_set)
+                decision = session.evaluate(reading, generation, stop.is_set)
             except DisplayDisconnected:
                 if not watch:
                     raise
                 waiting_for_display = True
+                stable_count, stable_level = 0, None
                 report({"paused": "Display disconnected. Waiting for the selected display."})
                 if stop.wait(2):
                     break
@@ -234,7 +240,21 @@ def run_session(
                     "write_and_readback_ms": write_ms,
                 }
             )
-            if not watch or stop.wait(DEFAULTS["interval_" + power_mode()]):
+            interval = DEFAULTS["interval_" + power_mode()]
+            level = reading["level"]
+            settled = (
+                decision.current == decision.target
+                and not decision.applied
+                and decision.reason == "image_curve"
+            )
+            if not settled or stable_level is None or abs(level - stable_level) > 3:
+                stable_level = level if settled else None
+                stable_count = 1 if settled else 0
+            else:
+                stable_count += 1
+            if stable_count >= 3:
+                interval *= 2
+            if not watch or stop.wait(interval):
                 break
     except InterruptedError:
         if not stop.is_set():
