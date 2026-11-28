@@ -31,11 +31,17 @@ class Backlight:
             raise ValueError("Invalid backlight reading")
         return round(value * 100 / self.maximum)
 
+    def native_levels(self):
+        return self._read("brightness"), self.maximum
+
+    def set_native(self, value):
+        (self.path / "brightness").write_text(str(value), encoding="ascii")
+
     def write(self, value):
         if type(value) is not int or not 1 <= value <= 100:
             raise ValueError("Linux backlight target must be between 1 and 100")
         raw = max(1, round(value * self.maximum / 100))
-        (self.path / "brightness").write_text(str(raw), encoding="ascii")
+        self.set_native(raw)
         actual = self.read()
         if abs(actual - round(raw * 100 / self.maximum)) > 1:
             raise RuntimeError("Backlight readback did not match the requested value")
@@ -77,7 +83,7 @@ class DdcDisplay:
             raise RuntimeError("DDC/CI command failed. Check monitor support and permissions.")
         return result.stdout
 
-    def _levels(self):
+    def native_levels(self):
         match = re.search(r"^VCP 10 C (\d+) (\d+)$", self._command("--terse", "getvcp", "10"), re.M)
         if match:
             value, maximum = map(int, match.groups())
@@ -86,16 +92,19 @@ class DdcDisplay:
         raise RuntimeError("Unexpected DDC brightness response")
 
     def read(self):
-        value, maximum = self._levels()
+        value, maximum = self.native_levels()
         return round(value * 100 / maximum)
+
+    def set_native(self, value):
+        self._command("setvcp", "10", str(value))
 
     def write(self, value):
         if type(value) is not int or not 1 <= value <= 100:
             raise ValueError("Display target must be between 1 and 100")
-        _, maximum = self._levels()
+        _, maximum = self.native_levels()
         raw = max(1, round(value * maximum / 100))
-        self._command("setvcp", "10", str(raw))
-        actual, new_maximum = self._levels()
+        self.set_native(raw)
+        actual, new_maximum = self.native_levels()
         if actual != raw or new_maximum != maximum:
             raise RuntimeError("DDC brightness readback did not match")
         return round(actual * 100 / maximum)
@@ -253,14 +262,25 @@ def power_mode(root=Path("/sys/class/power_supply")):
 
 
 def check_write(device):
-    original = device.read()
-    if original < 1:
-        raise ValueError("Raise brightness above zero before testing restoration.")
-    target = original + 5 if original <= 95 else original - 5
+    original, maximum = device.native_levels()
+    if not 0 < original <= maximum or maximum < 2:
+        raise ValueError("Brightness must be above zero and have room to change.")
+    step = max(1, round(maximum * 0.05))
+    target = min(maximum, original + step) if original < maximum else max(1, original - step)
     try:
-        return device.write(target)
+        device.set_native(target)
+        if device.native_levels() != (target, maximum):
+            raise RuntimeError("The display did not confirm the test brightness.")
     finally:
-        device.write(original)
+        try:
+            if device.native_levels() != (original, maximum):
+                device.set_native(original)
+                if device.native_levels() != (original, maximum):
+                    raise RuntimeError("The original value did not match the readback.")
+        except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
+            raise RuntimeError(
+                f"Could not verify restoration of original brightness: {error}"
+            ) from error
 
 
 def main(argv=None):
