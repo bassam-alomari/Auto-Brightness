@@ -42,19 +42,30 @@ class Backlight:
         return actual
 
 
+class DisplayDisconnected(RuntimeError):
+    pass
+
+
 class DdcDisplay:
     def __init__(self, edid):
         if not re.fullmatch(r"[0-9a-fA-F]{256}", edid):
             raise ValueError("Expected the 256 hex characters of a monitor's base EDID")
         self.edid = edid.lower()
 
-    def _command(self, *args):
-        matches = sum(
-            path.read_bytes()[:128].hex() == self.edid
-            for path in Path("/sys/class/drm").glob("*/edid")
-        )
+    def require_connected(self):
+        matches = 0
+        for path in Path("/sys/class/drm").glob("*/edid"):
+            try:
+                matches += path.read_bytes()[:128].hex() == self.edid
+            except FileNotFoundError:
+                continue
+        if not matches:
+            raise DisplayDisconnected("The selected display is disconnected.")
         if matches != 1:
-            raise RuntimeError("The selected display EDID is missing or ambiguous")
+            raise RuntimeError("The selected display EDID is ambiguous.")
+
+    def _command(self, *args):
+        self.require_connected()
         result = subprocess.run(
             ["ddcutil", "--edid", self.edid, *args],
             capture_output=True,
@@ -62,6 +73,7 @@ class DdcDisplay:
             timeout=10,
         )
         if result.returncode:
+            self.require_connected()
             raise RuntimeError("DDC/CI command failed. Check monitor support and permissions.")
         return result.stdout
 
@@ -157,8 +169,17 @@ def run_session(
         return last_write
 
     session = ControlSession(controller, device.read, write, monitor=monitor)
+    waiting_for_display = False
     try:
         while not stop.is_set():
+            if waiting_for_display:
+                try:
+                    device.require_connected()
+                except DisplayDisconnected:
+                    if stop.wait(2):
+                        break
+                    continue
+                waiting_for_display = False
             generation = session.generation()
             capture_started = time.monotonic()
             clock = getattr(time, "CLOCK_BOOTTIME", None)
@@ -186,7 +207,16 @@ def run_session(
                 continue
             write_ms = None
             decision_started = time.monotonic()
-            decision = session.evaluate(average_pair(first, second), generation, stop.is_set)
+            try:
+                decision = session.evaluate(average_pair(first, second), generation, stop.is_set)
+            except DisplayDisconnected:
+                if not watch:
+                    raise
+                waiting_for_display = True
+                report({"paused": "Display disconnected. Waiting for the selected display."})
+                if stop.wait(2):
+                    break
+                continue
             report(
                 {
                     **vars(decision),
@@ -202,8 +232,13 @@ def run_session(
             raise
     finally:
         if restore and last_write is not None:
-            if device.read() == last_write and not controller.manual_reference:
-                device.write(original)
+            try:
+                if device.read() == last_write and not controller.manual_reference:
+                    device.write(original)
+            except DisplayDisconnected as error:
+                raise RuntimeError(
+                    "Could not restore brightness: the display is disconnected."
+                ) from error
 
 
 def power_mode(root=Path("/sys/class/power_supply")):
