@@ -15,7 +15,8 @@ class Decision:
 
 def evaluate_target(controller, reading, current, now):
     target = controller.update(reading, current, now)
-    return Decision(current, target, controller.reason)
+    reason = "manual_hold" if now < controller.hold_until else controller.reason
+    return Decision(current, target, reason)
 
 
 class ControlSession:

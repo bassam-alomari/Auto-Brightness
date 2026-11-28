@@ -25,6 +25,20 @@ from .recovery import write_atomic
 from .linux_control import Backlight, DdcDisplay, capture, check_write, run_session
 
 
+REASONS = {
+    "manual_hold": "Keeping your manual brightness temporarily.",
+    "possible_cover": "The camera may be covered.",
+    "uncertain": "Waiting for a clearer light reading.",
+    "exposure_settling": "Waiting for the camera exposure to settle.",
+    "confirming_dim": "Checking that the room is getting darker.",
+    "confirming_light": "Checking that the room is getting brighter.",
+    "dark_floor": "Using the minimum brightness in low light.",
+    "light_recovery": "Increasing brightness as the light returns.",
+    "scene_changed": "The room lighting changed.",
+    "cancelled": "Measurement stopped.",
+}
+
+
 class LinuxWindow(QWidget):
     status = Signal(str)
     done = Signal()
@@ -225,10 +239,18 @@ class LinuxWindow(QWidget):
                         if "paused" in row:
                             self.status.emit(row["paused"])
                             return
-                        action = "Applied" if row["applied"] else "Held"
+                        action = (
+                            "Monitor only" if monitor else "Applied" if row["applied"] else "Held"
+                        )
+                        default = (
+                            "The current brightness matches the light reading."
+                            if row["current"] == row["target"] and not row["applied"]
+                            else "Target calculated from the light reading."
+                        )
+                        reason = REASONS.get(row["reason"], default)
                         self.status.emit(
-                            f"{action} · Screen {row['current']}% · Target {row['target']}%"
-                            f" · {row['reason'] or 'curve'}"
+                            f"{action} | Screen {row['current']}% | Target {row['target']}%"
+                            f"\n{reason}"
                             f"\nCapture: {row['capture_ms']} ms · Decision and display I/O:"
                             f" {row['decision_and_io_ms']} ms"
                             + (
