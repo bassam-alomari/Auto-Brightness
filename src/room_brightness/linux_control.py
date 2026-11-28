@@ -293,10 +293,9 @@ def check_write(device):
             raise RuntimeError("The display did not confirm the test brightness.")
     finally:
         try:
+            device.set_native(original)
             if device.native_levels() != (original, maximum):
-                device.set_native(original)
-                if device.native_levels() != (original, maximum):
-                    raise RuntimeError("The original value did not match the readback.")
+                raise RuntimeError("The original value did not match the readback.")
         except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
             raise RuntimeError(
                 f"Could not verify restoration of original brightness: {error}"

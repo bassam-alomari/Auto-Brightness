@@ -179,7 +179,14 @@ class LinuxSessionRegressions(unittest.TestCase):
 
     def test_write_check_restores_native_value_even_if_test_verification_fails(self):
         device = Mock()
-        device.native_levels.side_effect = [(127, 255), (139, 255), (139, 255), (127, 255)]
+        device.native_levels.side_effect = [(127, 255), (139, 255), (127, 255)]
         with self.assertRaisesRegex(RuntimeError, "test brightness"):
+            check_write(device)
+        self.assertEqual([call.args[0] for call in device.set_native.call_args_list], [140, 127])
+
+    def test_write_check_attempts_restoration_after_a_read_error(self):
+        device = Mock()
+        device.native_levels.side_effect = [(127, 255), OSError("read failed"), (127, 255)]
+        with self.assertRaisesRegex(OSError, "read failed"):
             check_write(device)
         self.assertEqual([call.args[0] for call in device.set_native.call_args_list], [140, 127])
