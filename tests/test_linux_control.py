@@ -157,26 +157,38 @@ class LinuxSessionRegressions(unittest.TestCase):
         self.assertEqual(len(reports), 2)
 
     def test_stability_slows_capture_and_light_change_resets_interval(self):
-        device = Mock()
-        device.read.return_value = 40
-        stop = Event()
-        brighter = dict(self.reading, level=55)
-        with (
-            patch(
-                "room_brightness.linux_control.capture",
-                side_effect=[self.reading] * 6 + [brighter] * 2,
-            ) as capture,
-            patch("room_brightness.linux_control.ControlSession") as session,
-            patch("room_brightness.linux_control.power_mode", return_value="ac"),
-            patch.object(stop, "wait", side_effect=[False, False, False, True]) as wait,
-        ):
-            session.return_value.evaluate.return_value = Decision(40, 40, "image_curve")
-            run_session("/dev/video0", device, stop, lambda row: None)
         base = DEFAULTS["interval_ac"]
-        self.assertEqual(
-            [call.args[0] for call in wait.call_args_list], [base, base, 2 * base, base]
-        )
-        self.assertEqual(capture.call_count, 8)
+        for adaptive, intervals in (
+            (True, [base, base, 2 * base, base]),
+            (False, [base] * 4),
+        ):
+            device = Mock()
+            device.read.return_value = 40
+            stop = Event()
+            brighter = dict(self.reading, level=55)
+            rows = []
+            with (
+                patch(
+                    "room_brightness.linux_control.capture",
+                    side_effect=[self.reading] * 6 + [brighter] * 2,
+                ),
+                patch("room_brightness.linux_control.ControlSession") as session,
+                patch("room_brightness.linux_control.power_mode", return_value="ac"),
+                patch.object(stop, "wait", side_effect=[False, False, False, True]) as wait,
+            ):
+                session.return_value.evaluate.return_value = Decision(40, 40, "image_curve")
+                run_session(
+                    "/dev/video0",
+                    device,
+                    stop,
+                    lambda row: None,
+                    adaptive_interval=adaptive,
+                    metrics=rows.append,
+                )
+            self.assertEqual([call.args[0] for call in wait.call_args_list], intervals)
+            self.assertEqual([row["camera_attempts"] for row in rows], [2, 4, 6, 8])
+            self.assertEqual([row["poll_interval_s"] for row in rows], intervals)
+            self.assertEqual(rows[-1]["light_level"], 55)
 
     def test_write_check_restores_native_value_even_if_test_verification_fails(self):
         device = Mock()

@@ -195,6 +195,8 @@ def run_session(
     curve="custom",
     additional=(),
     light_range=None,
+    adaptive_interval=True,
+    metrics=None,
 ):
     primary = DisplaySession(device, monitor, low, high, curve, light_range)
     others = {}
@@ -205,6 +207,8 @@ def run_session(
     waiting_for_display = False
     stable_count = 0
     stable_level = None
+    camera_attempts = 0
+    session_started = time.monotonic()
     try:
         while not stop.is_set():
             primary_ready = True
@@ -228,7 +232,9 @@ def run_session(
                     current_camera = camera_path.stat().st_rdev
                     if not stable_camera and current_camera != original_camera:
                         raise RuntimeError("Camera identity changed. Select the camera again.")
+                camera_attempts += 1
                 first = capture(camera, stop.is_set)
+                camera_attempts += 1
                 second = capture(camera, stop.is_set)
             except FileNotFoundError:
                 if not watch or not stable_camera or camera_path.exists():
@@ -289,7 +295,8 @@ def run_session(
                 if stop.wait(2):
                     break
                 continue
-            interval = DEFAULTS["interval_" + power_mode()]
+            power = power_mode()
+            interval = DEFAULTS["interval_" + power]
             level = reading["level"]
             settled = (
                 row is not None
@@ -303,8 +310,19 @@ def run_session(
                 stable_count = 1 if settled else 0
             else:
                 stable_count += 1
-            if stable_count >= 3:
+            if adaptive_interval and stable_count >= 3:
                 interval *= 2
+            if metrics is not None:
+                metrics(
+                    {
+                        "camera_attempts": camera_attempts,
+                        "elapsed_ms": round((time.monotonic() - session_started) * 1000),
+                        "light_level": level,
+                        "primary_target": row["target"] if row is not None else None,
+                        "poll_interval_s": interval,
+                        "power": power,
+                    }
+                )
             if not watch or stop.wait(interval):
                 break
     except InterruptedError:
@@ -374,6 +392,12 @@ def main(argv=None):
     parser.add_argument(
         "--restore", action="store_true", help="Restore brightness on exit after an automatic write"
     )
+    parser.add_argument(
+        "--fixed-interval", action="store_true", help="Disable adaptive camera intervals"
+    )
+    parser.add_argument(
+        "--metrics", action="store_true", help="Print camera attempts and target timing"
+    )
     options = parser.parse_args(argv)
     if options.check and (options.apply or options.watch):
         parser.error("--check cannot be combined with --apply or --watch.")
@@ -424,6 +448,10 @@ def main(argv=None):
             monitor=not options.apply,
             watch=options.watch,
             restore=options.restore,
+            adaptive_interval=not options.fixed_interval,
+            metrics=(lambda row: print(json.dumps({"metrics": row}), flush=True))
+            if options.metrics
+            else None,
         )
     except KeyboardInterrupt:
         return
