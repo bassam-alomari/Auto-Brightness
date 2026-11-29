@@ -190,3 +190,28 @@ class LinuxSessionRegressions(unittest.TestCase):
         with self.assertRaisesRegex(OSError, "read failed"):
             check_write(device)
         self.assertEqual([call.args[0] for call in device.set_native.call_args_list], [140, 127])
+
+    def test_secondary_display_stays_active_when_primary_disconnects(self):
+        primary = Mock()
+        primary.read.side_effect = [40, DisplayDisconnected()]
+        secondary = Mock()
+        secondary.read.return_value = 40
+        stop = Event()
+        reports = []
+
+        def report(row):
+            reports.append(row)
+            if row.get("display") == "Secondary":
+                stop.set()
+
+        with patch("room_brightness.linux_control.capture", return_value=self.reading) as sample:
+            run_session(
+                "/dev/video0",
+                primary,
+                stop,
+                report,
+                additional=[("Secondary", secondary, 10, 65, "custom")],
+            )
+        self.assertEqual(sample.call_count, 2)
+        self.assertEqual(reports[-1]["current"], 40)
+        self.assertIn("Display disconnected", reports[0]["paused"])

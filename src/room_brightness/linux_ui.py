@@ -66,6 +66,7 @@ class LinuxWindow(QWidget):
         self.refresh = QPushButton("Refresh devices")
         self.refresh.clicked.connect(self.refresh_devices)
         self.refresh_devices()
+        self.multi = QCheckBox("Also control the other displays listed above")
         self.monitor = QCheckBox("Monitor only (no brightness changes)")
         self.monitor.setChecked(True)
         self.restore = QCheckBox("Restore brightness when stopped")
@@ -104,6 +105,7 @@ class LinuxWindow(QWidget):
             self.display,
             self.edid,
             self.refresh,
+            self.multi,
             self.monitor,
             self.restore,
             QLabel("Curve"),
@@ -204,6 +206,7 @@ class LinuxWindow(QWidget):
             self.display,
             self.edid,
             self.refresh,
+            self.multi,
             self.monitor,
             self.restore,
             self.curve,
@@ -261,6 +264,25 @@ class LinuxWindow(QWidget):
             except OSError as error:
                 self.details.setText(f"Could not save preferences: {error}")
                 return
+        additional = []
+        if not check and self.multi.isChecked():
+            for index in range(self.display.count()):
+                key = self.display.itemData(index)
+                if key in ("ddc", self.active_profile):
+                    continue
+                profile = self.display_profiles.get(key)
+                profile = profile if isinstance(profile, dict) else {}
+                floor, ceiling = profile.get("low"), profile.get("high")
+                if (
+                    type(floor) is not int
+                    or type(ceiling) is not int
+                    or not 1 <= floor < ceiling <= 100
+                ):
+                    floor, ceiling = 10, 80
+                preset = profile.get("curve")
+                if not isinstance(preset, str) or preset not in CURVES:
+                    preset = "custom"
+                additional.append((self.display.itemText(index), key, floor, ceiling, preset))
         self.stop.clear()
         self.stop_requested_at = None
         self.set_busy(True)
@@ -283,10 +305,17 @@ class LinuxWindow(QWidget):
                         )
                     )
                 else:
+                    statuses = {}
 
                     def report(row):
                         if "paused" in row:
-                            self.status.emit(row["paused"])
+                            statuses["primary"] = row["paused"]
+                            self.status.emit("\n".join(statuses.values()))
+                            return
+                        if "display_error" in row:
+                            name = row["display_error"].split(":", 1)[0]
+                            statuses[name] = row["display_error"]
+                            self.status.emit("\n".join(statuses.values()))
                             return
                         action = (
                             "Monitor only" if monitor else "Applied" if row["applied"] else "Held"
@@ -297,8 +326,10 @@ class LinuxWindow(QWidget):
                             else "Target calculated from the light reading."
                         )
                         reason = REASONS.get(row["reason"], default)
-                        self.status.emit(
-                            f"{action} | Screen {row['current']}% | Target {row['target']}%"
+                        name = row.get("display", "primary")
+                        statuses[name] = (
+                            (f"{name}: " if name != "primary" else "")
+                            + f"{action} | Screen {row['current']}% | Target {row['target']}%"
                             f"\n{reason}"
                             f"\nCapture: {row['capture_ms']} ms · Decision and display I/O:"
                             f" {row['decision_and_io_ms']} ms"
@@ -309,6 +340,18 @@ class LinuxWindow(QWidget):
                             )
                         )
 
+                        self.status.emit("\n".join(statuses.values()))
+
+                    endpoints = []
+                    for name, key, floor, ceiling, preset in additional:
+                        try:
+                            selected = (
+                                DdcDisplay(key[5:]) if key.startswith("edid:") else Backlight(key)
+                            )
+                        except (OSError, ValueError, RuntimeError) as error:
+                            report({"display_error": f"{name}: {error}"})
+                        else:
+                            endpoints.append((name, selected, floor, ceiling, preset))
                     run_session(
                         camera,
                         device,
@@ -319,6 +362,7 @@ class LinuxWindow(QWidget):
                         low=low,
                         high=high,
                         curve=curve,
+                        additional=endpoints,
                     )
                 if self.stop.is_set():
                     self.report_stop()

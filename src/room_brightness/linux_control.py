@@ -142,6 +142,44 @@ def capture(path, cancelled=lambda: False):
                 process.communicate()
 
 
+class DisplaySession:
+    def __init__(self, device, monitor, low, high, curve):
+        self.device = device
+        self.original = device.read()
+        self.last_write = None
+        self.write_ms = None
+        self.controller = AdaptiveController(
+            low=low,
+            high=high,
+            image_curve=curve,
+            mapping="image",
+            options=DEFAULTS.copy(),
+            expected=self.original,
+        )
+        self.session = ControlSession(self.controller, device.read, self.write, monitor=monitor)
+
+    def write(self, target):
+        started = time.monotonic()
+        self.last_write = self.device.write(target)
+        self.write_ms = round((time.monotonic() - started) * 1000)
+        return self.last_write
+
+    def evaluate(self, reading, generation, stop):
+        self.write_ms = None
+        started = time.monotonic()
+        decision = self.session.evaluate(reading, generation, stop.is_set)
+        return {
+            **vars(decision),
+            "decision_and_io_ms": round((time.monotonic() - started) * 1000),
+            "write_and_readback_ms": self.write_ms,
+        }
+
+    def restore(self):
+        if self.last_write is not None and not self.controller.manual_reference:
+            if self.device.read() == self.last_write:
+                self.device.write(self.original)
+
+
 def run_session(
     camera,
     device,
@@ -154,44 +192,34 @@ def run_session(
     low=10,
     high=80,
     curve="custom",
+    additional=(),
 ):
-    original = device.read()
-    controller = AdaptiveController(
-        low=low,
-        high=high,
-        image_curve=curve,
-        mapping="image",
-        options=DEFAULTS.copy(),
-        expected=original,
-    )
+    primary = DisplaySession(device, monitor, low, high, curve)
+    others = {}
+    pending = {
+        name: (selected, low, high, curve) for name, selected, low, high, curve in additional
+    }
     camera_path = Path(camera)
     original_camera = camera_path.stat().st_rdev if camera_path.exists() else None
     stable_camera = camera_path.is_symlink()
-    last_write = None
-    write_ms = None
-
-    def write(target):
-        nonlocal last_write, write_ms
-        started = time.monotonic()
-        last_write = device.write(target)
-        write_ms = round((time.monotonic() - started) * 1000)
-        return last_write
-
-    session = ControlSession(controller, device.read, write, monitor=monitor)
     waiting_for_display = False
     stable_count = 0
     stable_level = None
     try:
         while not stop.is_set():
+            primary_ready = True
             if waiting_for_display:
                 try:
                     device.require_connected()
                 except DisplayDisconnected:
-                    if stop.wait(2):
-                        break
-                    continue
-                waiting_for_display = False
-            generation = session.generation()
+                    primary_ready = False
+                    if not others and not pending:
+                        if stop.wait(2):
+                            break
+                        continue
+                else:
+                    waiting_for_display = False
+            generation = primary.session.generation()
             capture_started = time.monotonic()
             clock = getattr(time, "CLOCK_BOOTTIME", None)
             boot_started = time.clock_gettime(clock) if clock is not None else None
@@ -218,34 +246,57 @@ def run_session(
                 stable_count, stable_level = 0, None
                 report({"paused": "System resumed. Discarded the old camera readings."})
                 continue
-            write_ms = None
-            decision_started = time.monotonic()
             reading = average_pair(first, second)
-            try:
-                decision = session.evaluate(reading, generation, stop.is_set)
-            except DisplayDisconnected:
-                if not watch:
-                    raise
-                waiting_for_display = True
-                stable_count, stable_level = 0, None
-                report({"paused": "Display disconnected. Waiting for the selected display."})
+            if primary_ready:
+                try:
+                    row = primary.evaluate(reading, generation, stop)
+                except DisplayDisconnected:
+                    if not watch:
+                        raise
+                    waiting_for_display = True
+                    stable_count, stable_level = 0, None
+                    report({"paused": "Display disconnected. Waiting for the selected display."})
+                    row = None
+                else:
+                    report({**row, "capture_ms": capture_ms})
+            else:
+                row = None
+            for name, args in tuple(pending.items()):
+                if stop.is_set():
+                    break
+                try:
+                    others[name] = DisplaySession(args[0], monitor, *args[1:])
+                except DisplayDisconnected:
+                    continue
+                except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+                    report({"display_error": f"{name}: {error}"})
+                del pending[name]
+            secondary_settled = True
+            for name, endpoint in others.items():
+                if stop.is_set():
+                    break
+                try:
+                    result = endpoint.evaluate(reading, endpoint.session.generation(), stop)
+                except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+                    report({"display_error": f"{name}: {error}"})
+                    secondary_settled = False
+                else:
+                    report({**result, "display": name, "capture_ms": capture_ms})
+                    secondary_settled &= (
+                        result["current"] == result["target"] and not result["applied"]
+                    )
+            if waiting_for_display and not others and not pending:
                 if stop.wait(2):
                     break
                 continue
-            report(
-                {
-                    **vars(decision),
-                    "capture_ms": capture_ms,
-                    "decision_and_io_ms": round((time.monotonic() - decision_started) * 1000),
-                    "write_and_readback_ms": write_ms,
-                }
-            )
             interval = DEFAULTS["interval_" + power_mode()]
             level = reading["level"]
             settled = (
-                decision.current == decision.target
-                and not decision.applied
-                and decision.reason == "image_curve"
+                row is not None
+                and row["current"] == row["target"]
+                and not row["applied"]
+                and row["reason"] == "image_curve"
+                and secondary_settled
             )
             if not settled or stable_level is None or abs(level - stable_level) > 3:
                 stable_level = level if settled else None
@@ -260,10 +311,14 @@ def run_session(
         if not stop.is_set():
             raise
     finally:
-        if restore and last_write is not None:
+        if restore:
+            for name, endpoint in others.items():
+                try:
+                    endpoint.restore()
+                except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
+                    report({"display_error": f"{name}: could not restore brightness: {error}"})
             try:
-                if device.read() == last_write and not controller.manual_reference:
-                    device.write(original)
+                primary.restore()
             except DisplayDisconnected as error:
                 raise RuntimeError(
                     "Could not restore brightness: the display is disconnected."
