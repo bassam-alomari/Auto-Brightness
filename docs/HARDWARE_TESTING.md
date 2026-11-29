@@ -1,6 +1,8 @@
-# Manual hardware verification for 0.3.0
+# Manual hardware verification
 
 Tests use synthetic images and mock hardware/registry access. Run these checks on the actual device before claiming measured accuracy or compatibility.
+
+## Windows
 
 - [ ] Install, launch, select the correct named camera and press Start once.
 - [ ] Observe the short brightness verification and restoration.
@@ -24,3 +26,46 @@ Tests use synthetic images and mock hardware/registry access. Run these checks o
 - [ ] Check AC/battery intervals and measure total CPU/power use separately from image-analysis timings.
 
 Record failed checks as well as successful ones. Restore brightness manually if restoration cannot be confirmed.
+
+
+## Linux preview
+
+Record the distribution, kernel, desktop session (Wayland or X11), camera model,
+laptop/backlight driver, external screen model and connector, and ddcutil version.
+Use the read-only compatibility check first. The preview defaults to monitor-only
+mode. Record the app version and mark each case passed, failed, or unavailable.
+
+- [ ] Run the read-only check on the built-in backlight and an external DDC/CI screen.
+- [ ] Run the explicit write-and-restore check and verify the original native level
+  on both devices. Record any error or failed restoration.
+- [ ] Record dim and bright samples and choose the matching brightness limits.
+  Preview both conditions, save, restart, and confirm each display keeps its profile.
+- [ ] Enable control of the additional listed displays and confirm that unplugging
+  the external screen leaves the built-in display working. Reconnect the original
+  screen and confirm it gets a fresh reading before writing. Repeat with a manual
+  brightness change while disconnected and verify the manual value is respected.
+- [ ] Suspend and resume during a capture pair. Confirm that the previous readings
+  are discarded. Disconnect the selected camera and test Stop while waiting.
+
+### Compare camera polling and response
+
+Use the same camera and display, keep screen content constant and repeat on AC and
+battery. Substitute detected device paths in the following read-only commands:
+
+```sh
+room-brightness-linux --camera /dev/v4l/by-id/YOUR_CAMERA --backlight /sys/class/backlight/YOUR_BACKLIGHT --watch --metrics > adaptive.jsonl
+room-brightness-linux --camera /dev/v4l/by-id/YOUR_CAMERA --backlight /sys/class/backlight/YOUR_BACKLIGHT --watch --metrics --fixed-interval > fixed.jsonl
+```
+
+Keep the light steady long enough for three settled cycles. At a recorded elapsed
+time, change the room light and hold it steady. Stop after the target responds.
+Compare capture attempts over equal elapsed windows, and subtract the elapsed
+time of the light change from the elapsed time of the first changed target.
+Repeat three times per mode and report the median and largest delay. The metric
+counts capture attempts, including attempts discarded during recovery. It is
+not a battery-drain or camera-driver power measurement.
+
+| Device | AC/battery | Mode | Attempts/min | Median delay | Largest delay | Result |
+| --- | --- | --- | --- | --- | --- | --- |
+| | | Adaptive | | | | |
+| | | Fixed | | | | |
