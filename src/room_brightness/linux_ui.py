@@ -20,7 +20,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .adaptive import CURVES
+from .adaptive import CURVES, valid_light_range
+from .metering import average_pair
 from .recovery import write_atomic
 from .linux_control import Backlight, DdcDisplay, capture, check_write, run_session
 
@@ -42,6 +43,7 @@ REASONS = {
 class LinuxWindow(QWidget):
     status = Signal(str)
     done = Signal()
+    light_sample = Signal(str, float)
 
     def __init__(self):
         super().__init__()
@@ -92,6 +94,15 @@ class LinuxWindow(QWidget):
         self.load_profile()
         self.display.currentIndexChanged.connect(self.switch_profile)
         self.edid.editingFinished.connect(self.switch_profile)
+        self.sample_dim = QPushButton("Measure dim room")
+        self.sample_bright = QPushButton("Measure bright room")
+        self.reset_calibration = QPushButton("Clear light calibration")
+        self.calibration_status = QLabel()
+        self.update_calibration_status()
+        self.sample_dim.clicked.connect(lambda: self.launch(check=True, measure="dim"))
+        self.sample_bright.clicked.connect(lambda: self.launch(check=True, measure="bright"))
+        self.reset_calibration.clicked.connect(self.clear_calibration)
+        self.light_sample.connect(self.set_light_sample)
         self.check = QPushButton("Check compatibility (read-only)")
         self.write_check = QPushButton("Test brightness change and restore")
         self.start = QPushButton("Start")
@@ -114,6 +125,10 @@ class LinuxWindow(QWidget):
             self.low,
             QLabel("Maximum brightness"),
             self.high,
+            self.sample_dim,
+            self.sample_bright,
+            self.reset_calibration,
+            self.calibration_status,
             self.check,
             self.write_check,
             self.start,
@@ -144,11 +159,16 @@ class LinuxWindow(QWidget):
                 "curve": self.curve.currentText(),
                 "low": self.low.value(),
                 "high": self.high.value(),
+                "light_range": self.light_range(),
             }
 
     def load_profile(self):
         values = self.display_profiles.get(self.active_profile)
         values = values if isinstance(values, dict) else {}
+        stored = values.get("light_range")
+        self.calibration = dict(zip(("dim", "bright"), stored)) if valid_light_range(stored) else {}
+        if hasattr(self, "calibration_status"):
+            self.update_calibration_status()
         low, high = values.get("low"), values.get("high")
         if type(low) is not int or type(high) is not int or not 1 <= low < high <= 100:
             low, high = 10, 80
@@ -158,6 +178,27 @@ class LinuxWindow(QWidget):
         self.curve.setCurrentText(
             curve if isinstance(curve, str) and curve in CURVES else next(iter(CURVES))
         )
+
+    def light_range(self):
+        values = [self.calibration.get("dim"), self.calibration.get("bright")]
+        return values if valid_light_range(values) else None
+
+    def update_calibration_status(self):
+        values = ", ".join(f"{key}: {value:.1f}" for key, value in self.calibration.items())
+        self.calibration_status.setText(values or "Using the preset light range.")
+
+    def clear_calibration(self):
+        self.calibration.clear()
+        self.update_calibration_status()
+
+    def set_light_sample(self, kind, level):
+        candidate = {**self.calibration, kind: level}
+        if len(candidate) == 2 and not valid_light_range([candidate["dim"], candidate["bright"]]):
+            self.details.setText("Bright light must measure at least 3 points above dim light.")
+            return
+        self.calibration = candidate
+        self.update_calibration_status()
+        self.details.setText(f"Recorded {kind} light. Set the matching brightness limit above.")
 
     def switch_profile(self):
         target = self.profile_key()
@@ -212,6 +253,9 @@ class LinuxWindow(QWidget):
             self.curve,
             self.low,
             self.high,
+            self.sample_dim,
+            self.sample_bright,
+            self.reset_calibration,
             self.start,
             self.check,
             self.write_check,
@@ -224,7 +268,7 @@ class LinuxWindow(QWidget):
             self.stop_requested_at = time.monotonic()
         self.stop.set()
 
-    def launch(self, check, write_check=False):
+    def launch(self, check, write_check=False, measure=None):
         if self.worker and self.worker.is_alive():
             return
         camera = self.camera.currentText()
@@ -243,6 +287,7 @@ class LinuxWindow(QWidget):
         if low >= high:
             self.details.setText("Minimum brightness must be below maximum.")
             return
+        light_range = self.light_range()
         if not check:
             self.remember_profile()
             try:
@@ -282,7 +327,16 @@ class LinuxWindow(QWidget):
                 preset = profile.get("curve")
                 if not isinstance(preset, str) or preset not in CURVES:
                     preset = "custom"
-                additional.append((self.display.itemText(index), key, floor, ceiling, preset))
+                additional.append(
+                    (
+                        self.display.itemText(index),
+                        key,
+                        floor,
+                        ceiling,
+                        preset,
+                        profile.get("light_range"),
+                    )
+                )
         self.stop.clear()
         self.stop_requested_at = None
         self.set_busy(True)
@@ -290,6 +344,17 @@ class LinuxWindow(QWidget):
 
         def work():
             try:
+                if measure:
+                    reading = average_pair(
+                        capture(camera, self.stop.is_set), capture(camera, self.stop.is_set)
+                    )
+                    if not self.stop.is_set():
+                        if reading.get("possibly_covered"):
+                            raise ValueError(
+                                "Check that the camera is uncovered and measure again."
+                            )
+                        self.light_sample.emit(measure, reading["level"])
+                    return
                 device = DdcDisplay(edid) if external else Backlight(target)
                 if check:
                     current = device.read()
@@ -343,7 +408,7 @@ class LinuxWindow(QWidget):
                         self.status.emit("\n".join(statuses.values()))
 
                     endpoints = []
-                    for name, key, floor, ceiling, preset in additional:
+                    for name, key, floor, ceiling, preset, calibration in additional:
                         try:
                             selected = (
                                 DdcDisplay(key[5:]) if key.startswith("edid:") else Backlight(key)
@@ -351,7 +416,7 @@ class LinuxWindow(QWidget):
                         except (OSError, ValueError, RuntimeError) as error:
                             report({"display_error": f"{name}: {error}"})
                         else:
-                            endpoints.append((name, selected, floor, ceiling, preset))
+                            endpoints.append((name, selected, floor, ceiling, preset, calibration))
                     run_session(
                         camera,
                         device,
@@ -363,6 +428,7 @@ class LinuxWindow(QWidget):
                         high=high,
                         curve=curve,
                         additional=endpoints,
+                        light_range=light_range,
                     )
                 if self.stop.is_set():
                     self.report_stop()

@@ -36,14 +36,30 @@ CURVES = {
 }
 
 
-def image_target(level, low, high, curve="custom"):
+def valid_light_range(values):
+    return (
+        isinstance(values, (list, tuple))
+        and len(values) == 2
+        and all(type(value) in (int, float) for value in values)
+        and 0 <= values[0] <= values[1] - 3 <= 252
+    )
+
+
+def image_target(level, low, high, curve="custom", light_range=None):
     """User-defined image curve with smooth interpolation through exact knots."""
     source = CURVES.get(curve, CURVES["custom"])[2]
     if curve != "custom":
         scale = min(0.5, 18 / (source[-1][0] - 12))
         source = [(12 + (x - 12) * scale, y) for x, y in source]
+    if valid_light_range(light_range):
+        dim, bright = light_range
+        position = max(0, min(1, (level - dim) / (bright - dim)))
+        level = 12 + position * (source[-1][0] - 12)
     knots = list(source)
-    knots[0] = (knots[0][0], low)
+    if valid_light_range(light_range):
+        knots = [(x, low + (high - low) * y / 100) for x, y in knots]
+    else:
+        knots[0] = (knots[0][0], low)
     if level <= 12:
         return low
     if level >= knots[-1][0]:
@@ -63,6 +79,7 @@ class AdaptiveController:
     sensitivity: float = 1.0
     mapping: str = "relative"
     image_curve: str = "custom"
+    image_light_range: tuple[float, float] | None = None
     protect_dim: bool = True
     options: dict | None = None
     stability: object = None
@@ -142,7 +159,9 @@ class AdaptiveController:
                     self.stability.pending, self.stability.count = None, 0
                 return current
             self.reason = "image_curve"
-            wanted = image_target(level, self.low, self.high, self.image_curve)
+            wanted = image_target(
+                level, self.low, self.high, self.image_curve, self.image_light_range
+            )
             if self.options is not None:
                 from .comfort import Stability, target
 

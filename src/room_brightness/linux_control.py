@@ -143,7 +143,7 @@ def capture(path, cancelled=lambda: False):
 
 
 class DisplaySession:
-    def __init__(self, device, monitor, low, high, curve):
+    def __init__(self, device, monitor, low, high, curve, light_range=None):
         self.device = device
         self.original = device.read()
         self.last_write = None
@@ -152,6 +152,7 @@ class DisplaySession:
             low=low,
             high=high,
             image_curve=curve,
+            image_light_range=light_range,
             mapping="image",
             options=DEFAULTS.copy(),
             expected=self.original,
@@ -193,12 +194,11 @@ def run_session(
     high=80,
     curve="custom",
     additional=(),
+    light_range=None,
 ):
-    primary = DisplaySession(device, monitor, low, high, curve)
+    primary = DisplaySession(device, monitor, low, high, curve, light_range)
     others = {}
-    pending = {
-        name: (selected, low, high, curve) for name, selected, low, high, curve in additional
-    }
+    pending = {name: values for name, *values in additional}
     camera_path = Path(camera)
     original_camera = camera_path.stat().st_rdev if camera_path.exists() else None
     stable_camera = camera_path.is_symlink()

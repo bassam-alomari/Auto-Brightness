@@ -4,6 +4,7 @@ import unittest
 from threading import Event
 from unittest.mock import Mock, patch
 
+from room_brightness.adaptive import image_target
 from room_brightness.control_session import Decision
 from room_brightness.linux_control import (
     Backlight,
@@ -215,3 +216,11 @@ class LinuxSessionRegressions(unittest.TestCase):
         self.assertEqual(sample.call_count, 2)
         self.assertEqual(reports[-1]["current"], 40)
         self.assertIn("Display disconnected", reports[0]["paused"])
+
+    def test_calibrated_curve_matches_selected_brightness_endpoints(self):
+        self.assertEqual(image_target(40, 20, 75, "linear", (40, 100)), 20)
+        self.assertEqual(image_target(70, 20, 75, "linear", (40, 100)), 48)
+        self.assertEqual(image_target(100, 20, 75, "linear", (40, 100)), 75)
+        self.assertEqual(
+            image_target(25, 20, 75, "linear", (50, 40)), image_target(25, 20, 75, "linear")
+        )
