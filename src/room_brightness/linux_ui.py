@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .adaptive import CURVES, valid_light_range
+from .adaptive import CURVES, image_target, valid_light_range
 from .metering import average_pair
 from .recovery import write_atomic
 from .linux_control import Backlight, DdcDisplay, capture, check_write, run_session
@@ -103,6 +103,10 @@ class LinuxWindow(QWidget):
         self.sample_bright.clicked.connect(lambda: self.launch(check=True, measure="bright"))
         self.reset_calibration.clicked.connect(self.clear_calibration)
         self.light_sample.connect(self.set_light_sample)
+        self.preview = QPushButton("Preview target brightness (read-only)")
+        self.save_profile = QPushButton("Save display settings")
+        self.preview.clicked.connect(lambda: self.launch(check=True, measure="preview"))
+        self.save_profile.clicked.connect(self.save_current_profile)
         self.check = QPushButton("Check compatibility (read-only)")
         self.write_check = QPushButton("Test brightness change and restore")
         self.start = QPushButton("Start")
@@ -129,6 +133,8 @@ class LinuxWindow(QWidget):
             self.sample_bright,
             self.reset_calibration,
             self.calibration_status,
+            self.preview,
+            self.save_profile,
             self.check,
             self.write_check,
             self.start,
@@ -256,6 +262,8 @@ class LinuxWindow(QWidget):
             self.sample_dim,
             self.sample_bright,
             self.reset_calibration,
+            self.preview,
+            self.save_profile,
             self.start,
             self.check,
             self.write_check,
@@ -267,6 +275,31 @@ class LinuxWindow(QWidget):
         if self.stop_requested_at is None:
             self.stop_requested_at = time.monotonic()
         self.stop.set()
+
+    def save_current_profile(self):
+        self.switch_profile()
+        if not self.active_profile or self.low.value() >= self.high.value():
+            self.details.setText("Choose a display and set minimum brightness below maximum.")
+            return False
+        self.remember_profile()
+        try:
+            self.settings_path.parent.mkdir(parents=True, exist_ok=True)
+            write_atomic(
+                self.settings_path,
+                json.dumps(
+                    dict(
+                        camera=self.camera.currentText() or None,
+                        display=self.display.currentData(),
+                        edid=self.edid.text().strip(),
+                        display_profiles=self.display_profiles,
+                    )
+                ),
+            )
+        except OSError as error:
+            self.details.setText(f"Could not save preferences: {error}")
+            return False
+        self.details.setText("Display settings saved.")
+        return True
 
     def launch(self, check, write_check=False, measure=None):
         if self.worker and self.worker.is_alive():
@@ -288,27 +321,8 @@ class LinuxWindow(QWidget):
             self.details.setText("Minimum brightness must be below maximum.")
             return
         light_range = self.light_range()
-        if not check:
-            self.remember_profile()
-            try:
-                self.settings_path.parent.mkdir(parents=True, exist_ok=True)
-                write_atomic(
-                    self.settings_path,
-                    json.dumps(
-                        dict(
-                            camera=camera,
-                            display=target,
-                            edid=edid,
-                            curve=curve,
-                            low=low,
-                            high=high,
-                            display_profiles=self.display_profiles,
-                        )
-                    ),
-                )
-            except OSError as error:
-                self.details.setText(f"Could not save preferences: {error}")
-                return
+        if not check and not self.save_current_profile():
+            return
         additional = []
         if not check and self.multi.isChecked():
             for index in range(self.display.count()):
@@ -353,7 +367,14 @@ class LinuxWindow(QWidget):
                             raise ValueError(
                                 "Check that the camera is uncovered and measure again."
                             )
-                        self.light_sample.emit(measure, reading["level"])
+                        level = reading["level"]
+                        if measure == "preview":
+                            predicted = image_target(level, low, high, curve, light_range)
+                            self.status.emit(
+                                f"Camera level {level:.1f}/255 | Predicted brightness {predicted}%"
+                            )
+                        else:
+                            self.light_sample.emit(measure, level)
                     return
                 device = DdcDisplay(edid) if external else Backlight(target)
                 if check:
