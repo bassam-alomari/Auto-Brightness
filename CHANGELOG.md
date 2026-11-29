@@ -1,3 +1,12 @@
+# 0.11.0
+
+- Add opt-in Linux control of detected displays using one camera reading pair per cycle, with separate brightness profiles and independent handling of disconnected screens.
+- Calibrate Linux display profiles with dim and bright samples, preview the predicted brightness, and save the profile explicitly.
+- Add a fixed-interval comparison mode and camera-attempt metrics to the Linux CLI.
+- Keep Linux in preview pending verification of camera capture, backlight and DDC/CI behavior on physical hardware.
+
+See the [hardware verification checklist](docs/HARDWARE_TESTING.md).
+
 # 0.10.1
 
 - Verify camera identity inside the capture subprocess, preserving two readings per cycle.

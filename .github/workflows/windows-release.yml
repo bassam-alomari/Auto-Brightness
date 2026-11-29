@@ -20,6 +20,7 @@ jobs:
       - run: python -m ruff format --check src tests
       - run: python -m unittest discover -s tests -q
       - run: python packaging/build_windows.py
+      - run: python -m build --wheel
       - uses: actions/upload-artifact@v4
         with:
           name: AutoBrightness-Windows
@@ -36,14 +37,20 @@ jobs:
           if ($env:GITHUB_REF_NAME -cne "v$version") { throw 'Tag must match package version' }
           $setup = "dist/AutoBrightness-$version-Setup.exe"
           $portable = "dist/AutoBrightness-$version-portable.zip"
-          foreach ($file in @($setup, $portable)) {
+          $wheel = "dist/room_brightness-${version}-py3-none-any.whl"
+          foreach ($file in @($setup, $portable, $wheel)) {
             if (!(Test-Path -LiteralPath $file -PathType Leaf)) { throw "Missing asset: $file" }
           }
           gh release view $env:GITHUB_REF_NAME *> $null
           if ($LASTEXITCODE -eq 0) { throw 'Release already exists. Inspect it before publishing again.' }
-          gh release create $env:GITHUB_REF_NAME $setup $portable --verify-tag --generate-notes --draft
+          $changelog = Get-Content CHANGELOG.md -Raw
+          $heading = [regex]::Escape($version)
+          $notes = [regex]::Match($changelog, "(?ms)^# $heading`r?`n(.*?)(?=^# |\z)")
+          if (!$notes.Success) { throw 'Missing changelog entry for this release' }
+          $notes.Groups[1].Value.Trim() | Set-Content release-notes.md
+          gh release create $env:GITHUB_REF_NAME $setup $portable $wheel --verify-tag --notes-file release-notes.md --draft
           if ($LASTEXITCODE -ne 0) { throw 'Draft creation or upload failed' }
           $assets = gh release view $env:GITHUB_REF_NAME --json assets --jq '.assets[].name'
-          if ($LASTEXITCODE -ne 0 -or $assets -notcontains (Split-Path $setup -Leaf) -or $assets -notcontains (Split-Path $portable -Leaf)) { throw 'Draft assets incomplete' }
+          if ($LASTEXITCODE -ne 0 -or $assets -notcontains (Split-Path $setup -Leaf) -or $assets -notcontains (Split-Path $portable -Leaf) -or $assets -notcontains (Split-Path $wheel -Leaf)) { throw 'Draft assets incomplete' }
           gh release edit $env:GITHUB_REF_NAME --draft=false
           if ($LASTEXITCODE -ne 0) { throw 'Publishing release failed' }
