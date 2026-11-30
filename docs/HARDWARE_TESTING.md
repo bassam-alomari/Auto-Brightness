@@ -40,6 +40,12 @@ mode. Record the app version and mark each case passed, failed, or unavailable.
   on both devices. Record any error or failed restoration.
 - [ ] Record dim and bright samples and choose the matching brightness limits.
   Preview both conditions, save, restart, and confirm each display keeps its profile.
+- [ ] Select an external display individually and leave another unchecked. Start
+  with the saved primary external display unplugged and verify that the selected
+  internal screen works while the primary waits. Reconnect the primary.
+- [ ] Save a calibration using one camera, select a second camera, and verify
+  that switching back restores the original calibration. Preview a proposed
+  change and verify that both values use the same light reading.
 - [ ] Enable control of the additional listed displays and confirm that unplugging
   the external screen leaves the built-in display working. Reconnect the original
   screen and confirm it gets a fresh reading before writing. Repeat with a manual
