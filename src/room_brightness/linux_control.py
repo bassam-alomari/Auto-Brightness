@@ -198,13 +198,19 @@ def run_session(
     adaptive_interval=True,
     metrics=None,
 ):
-    primary = DisplaySession(device, monitor, low, high, curve, light_range)
+    primary = None
+    try:
+        primary = DisplaySession(device, monitor, low, high, curve, light_range)
+    except DisplayDisconnected:
+        if not watch:
+            raise
+        report({"paused": "Display disconnected. Waiting for the selected display."})
     others = {}
     pending = {name: values for name, *values in additional}
     camera_path = Path(camera)
     original_camera = camera_path.stat().st_rdev if camera_path.exists() else None
     stable_camera = camera_path.is_symlink()
-    waiting_for_display = False
+    waiting_for_display = primary is None
     stable_count = 0
     stable_level = None
     camera_attempts = 0
@@ -214,7 +220,10 @@ def run_session(
             primary_ready = True
             if waiting_for_display:
                 try:
-                    device.require_connected()
+                    if primary is None:
+                        primary = DisplaySession(device, monitor, low, high, curve, light_range)
+                    else:
+                        device.require_connected()
                 except DisplayDisconnected:
                     primary_ready = False
                     if not others and not pending:
@@ -223,7 +232,7 @@ def run_session(
                         continue
                 else:
                     waiting_for_display = False
-            generation = primary.session.generation()
+            generation = primary.session.generation() if primary_ready else None
             capture_started = time.monotonic()
             clock = getattr(time, "CLOCK_BOOTTIME", None)
             boot_started = time.clock_gettime(clock) if clock is not None else None
@@ -336,7 +345,8 @@ def run_session(
                 except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
                     report({"display_error": f"{name}: could not restore brightness: {error}"})
             try:
-                primary.restore()
+                if primary is not None:
+                    primary.restore()
             except DisplayDisconnected as error:
                 raise RuntimeError(
                     "Could not restore brightness: the display is disconnected."

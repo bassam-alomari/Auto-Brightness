@@ -93,7 +93,7 @@ class LinuxWindow(QWidget):
         if isinstance(saved.get("camera"), str):
             self.camera.setCurrentIndex(self.camera.findText(saved["camera"]))
         if isinstance(saved.get("display"), str):
-            self.display.setCurrentIndex(self.display.findData(saved["display"]))
+            self.select_display(saved["display"])
         if isinstance(saved.get("edid"), str):
             self.edid.setText(saved["edid"])
         profiles = saved.get("display_profiles")
@@ -104,6 +104,7 @@ class LinuxWindow(QWidget):
                 key: saved[key] for key in ("curve", "low", "high") if key in saved
             }
         self.load_profile()
+        self.update_display_choices()
         self.display.currentIndexChanged.connect(self.switch_profile)
         self.display.currentIndexChanged.connect(self.update_display_choices)
         self.edid.editingFinished.connect(self.switch_profile)
@@ -228,6 +229,13 @@ class LinuxWindow(QWidget):
             self.active_profile = target
             self.load_profile()
 
+    def select_display(self, key):
+        index = self.display.findData(key)
+        if index < 0 and key.startswith("edid:") and len(key) == 261:
+            self.display.addItem("Saved external display (disconnected)", key)
+            index = self.display.count() - 1
+        self.display.setCurrentIndex(index)
+
     def update_enabled_display(self, item):
         key = item.data(Qt.UserRole)
         if item.checkState() == Qt.Checked:
@@ -277,7 +285,7 @@ class LinuxWindow(QWidget):
                 self.display.addItem(name + " (DDC/CI)", "edid:" + edid)
         self.display.addItem("External monitor (manual EDID)", "ddc")
         if target is not None:
-            self.display.setCurrentIndex(self.display.findData(target))
+            self.select_display(target)
         self.display.blockSignals(blocked)
         if hasattr(self, "active_profile"):
             self.switch_profile()

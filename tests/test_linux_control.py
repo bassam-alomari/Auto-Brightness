@@ -236,3 +236,28 @@ class LinuxSessionRegressions(unittest.TestCase):
         self.assertEqual(
             image_target(25, 20, 75, "linear", (50, 40)), image_target(25, 20, 75, "linear")
         )
+
+    def test_start_continues_when_primary_display_is_already_disconnected(self):
+        primary = Mock()
+        primary.read.side_effect = DisplayDisconnected()
+        secondary = Mock()
+        secondary.read.return_value = 40
+        stop = Event()
+        rows = []
+
+        def report(row):
+            rows.append(row)
+            if row.get("display") == "Secondary":
+                stop.set()
+
+        with patch("room_brightness.linux_control.capture", return_value=self.reading):
+            run_session(
+                "/dev/video0",
+                primary,
+                stop,
+                report,
+                additional=[("Secondary", secondary, 10, 65, "custom")],
+            )
+        self.assertIn("Waiting", rows[0]["paused"])
+        self.assertEqual(rows[-1]["display"], "Secondary")
+        primary.write.assert_not_called()
