@@ -98,6 +98,26 @@ class LinuxWindow(QWidget):
             self.edid.setText(saved["edid"])
         profiles = saved.get("display_profiles")
         self.display_profiles = profiles if isinstance(profiles, dict) else {}
+        calibrations = saved.get("camera_calibrations")
+        self.camera_calibrations = (
+            {
+                key: {
+                    camera: reading
+                    for camera, reading in entry.items()
+                    if valid_light_range(reading)
+                }
+                for key, entry in calibrations.items()
+                if isinstance(entry, dict)
+            }
+            if isinstance(calibrations, dict)
+            else {}
+        )
+        saved_camera = saved.get("camera")
+        if isinstance(saved_camera, str) and not isinstance(calibrations, dict):
+            for key, profile in self.display_profiles.items():
+                if isinstance(profile, dict) and valid_light_range(profile.get("light_range")):
+                    self.camera_calibrations[key] = {saved_camera: profile["light_range"]}
+        self.calibration_drafts = {}
         self.active_profile = self.profile_key()
         if self.active_profile and self.active_profile not in self.display_profiles:
             self.display_profiles[self.active_profile] = {
@@ -118,6 +138,7 @@ class LinuxWindow(QWidget):
         self.sample_bright.clicked.connect(lambda: self.launch(check=True, measure="bright"))
         self.reset_calibration.clicked.connect(self.clear_calibration)
         self.light_sample.connect(self.set_light_sample)
+        self.camera.currentTextChanged.connect(self.load_calibration)
         self.preview = QPushButton("Preview target brightness (read-only)")
         self.save_profile = QPushButton("Save display settings")
         self.preview.clicked.connect(lambda: self.launch(check=True, measure="preview"))
@@ -181,16 +202,12 @@ class LinuxWindow(QWidget):
                 "curve": self.curve.currentText(),
                 "low": self.low.value(),
                 "high": self.high.value(),
-                "light_range": self.light_range(),
             }
 
     def load_profile(self):
         values = self.display_profiles.get(self.active_profile)
         values = values if isinstance(values, dict) else {}
-        stored = values.get("light_range")
-        self.calibration = dict(zip(("dim", "bright"), stored)) if valid_light_range(stored) else {}
-        if hasattr(self, "calibration_status"):
-            self.update_calibration_status()
+        self.load_calibration()
         low, high = values.get("low"), values.get("high")
         if type(low) is not int or type(high) is not int or not 1 <= low < high <= 100:
             low, high = 10, 80
@@ -200,6 +217,22 @@ class LinuxWindow(QWidget):
         self.curve.setCurrentText(
             curve if isinstance(curve, str) and curve in CURVES else next(iter(CURVES))
         )
+
+    def load_calibration(self):
+        camera = self.camera.currentText()
+        key = (self.active_profile, camera)
+        stored = self.camera_calibrations.get(self.active_profile, {}).get(camera)
+        initial = dict(zip(("dim", "bright"), stored)) if valid_light_range(stored) else {}
+        self.calibration = self.calibration_drafts.setdefault(key, initial)
+        if hasattr(self, "calibration_status"):
+            self.update_calibration_status()
+
+    def calibration_for(self, key, camera):
+        draft = self.calibration_drafts.get((key, camera))
+        if draft is not None:
+            values = [draft.get("dim"), draft.get("bright")]
+            return values if valid_light_range(values) else None
+        return self.camera_calibrations.get(key, {}).get(camera)
 
     def light_range(self):
         values = [self.calibration.get("dim"), self.calibration.get("bright")]
@@ -218,7 +251,7 @@ class LinuxWindow(QWidget):
         if len(candidate) == 2 and not valid_light_range([candidate["dim"], candidate["bright"]]):
             self.details.setText("Bright light must measure at least 3 points above dim light.")
             return
-        self.calibration = candidate
+        self.calibration.update(candidate)
         self.update_calibration_status()
         self.details.setText(f"Recorded {kind} light. Set the matching brightness limit above.")
 
@@ -326,6 +359,14 @@ class LinuxWindow(QWidget):
             self.details.setText("Choose a display and set minimum brightness below maximum.")
             return False
         self.remember_profile()
+        for (key, camera), draft in self.calibration_drafts.items():
+            if not key or not camera:
+                continue
+            values = [draft.get("dim"), draft.get("bright")]
+            if valid_light_range(values):
+                self.camera_calibrations.setdefault(key, {})[camera] = values
+            elif not draft:
+                self.camera_calibrations.get(key, {}).pop(camera, None)
         try:
             self.settings_path.parent.mkdir(parents=True, exist_ok=True)
             write_atomic(
@@ -337,6 +378,7 @@ class LinuxWindow(QWidget):
                         edid=self.edid.text().strip(),
                         display_profiles=self.display_profiles,
                         additional_displays=sorted(self.enabled_displays),
+                        camera_calibrations=self.camera_calibrations,
                     )
                 ),
             )
@@ -393,7 +435,7 @@ class LinuxWindow(QWidget):
                         floor,
                         ceiling,
                         preset,
-                        profile.get("light_range"),
+                        self.calibration_for(key, camera),
                     )
                 )
         self.stop.clear()
