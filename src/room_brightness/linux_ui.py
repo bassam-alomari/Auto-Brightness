@@ -1,5 +1,6 @@
 """Desktop controls for the Linux preview."""
 
+from copy import deepcopy
 import json
 import os
 from pathlib import Path
@@ -123,6 +124,7 @@ class LinuxWindow(QWidget):
             self.display_profiles[self.active_profile] = {
                 key: saved[key] for key in ("curve", "low", "high") if key in saved
             }
+        self.record_saved_profiles()
         self.load_profile()
         self.update_display_choices()
         self.display.currentIndexChanged.connect(self.switch_profile)
@@ -353,6 +355,22 @@ class LinuxWindow(QWidget):
             self.stop_requested_at = time.monotonic()
         self.stop.set()
 
+    def record_saved_profiles(self):
+        self.saved_profiles = deepcopy(self.display_profiles)
+        self.saved_calibrations = deepcopy(self.camera_calibrations)
+
+    def saved_curve(self, camera):
+        profile = self.saved_profiles.get(self.active_profile)
+        curve = profile.get("curve") if isinstance(profile, dict) else None
+        low = profile.get("low") if isinstance(profile, dict) else None
+        high = profile.get("high") if isinstance(profile, dict) else None
+        if type(low) is not int or type(high) is not int or not 1 <= low < high <= 100:
+            low, high = 10, 80
+        if not isinstance(curve, str) or curve not in CURVES:
+            curve = "custom"
+        light_range = self.saved_calibrations.get(self.active_profile, {}).get(camera)
+        return low, high, curve, light_range
+
     def save_current_profile(self):
         self.switch_profile()
         if not self.active_profile or self.low.value() >= self.high.value():
@@ -385,6 +403,7 @@ class LinuxWindow(QWidget):
         except OSError as error:
             self.details.setText(f"Could not save preferences: {error}")
             return False
+        self.record_saved_profiles()
         self.details.setText("Display settings saved.")
         return True
 
@@ -408,6 +427,7 @@ class LinuxWindow(QWidget):
             self.details.setText("Minimum brightness must be below maximum.")
             return
         light_range = self.light_range()
+        baseline = self.saved_curve(camera) if measure == "preview" else None
         if not check and not self.save_current_profile():
             return
         additional = []
@@ -456,9 +476,10 @@ class LinuxWindow(QWidget):
                             )
                         level = reading["level"]
                         if measure == "preview":
+                            current = image_target(level, *baseline)
                             predicted = image_target(level, low, high, curve, light_range)
                             self.status.emit(
-                                f"Camera level {level:.1f}/255 | Predicted brightness {predicted}%"
+                                f"Camera level {level:.1f}/255 | Saved settings {current}% | Proposed settings {predicted}%"
                             )
                         else:
                             self.light_sample.emit(measure, level)
