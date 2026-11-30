@@ -1,3 +1,11 @@
+# 0.11.1
+
+- Choose individual additional displays in the Linux preview and retain those choices.
+- Start available displays while a disconnected primary external display waits to reconnect.
+- Store light calibration by camera and display, with migration of the previous saved camera's calibration.
+- Compare saved and proposed brightness using the same camera measurement.
+- Verify the packaged Linux window with simulated devices. Physical hardware verification remains pending.
+
 # 0.11.0
 
 - Add opt-in Linux control of detected displays using one camera reading pair per cycle, with separate brightness profiles and independent handling of disconnected screens.
