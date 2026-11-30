@@ -7,13 +7,15 @@ import sys
 import time
 from threading import Event, Thread
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
     QLabel,
     QLineEdit,
+    QListWidget,
+    QListWidgetItem,
     QPushButton,
     QSpinBox,
     QVBoxLayout,
@@ -68,7 +70,17 @@ class LinuxWindow(QWidget):
         self.refresh = QPushButton("Refresh devices")
         self.refresh.clicked.connect(self.refresh_devices)
         self.refresh_devices()
-        self.multi = QCheckBox("Also control the other displays listed above")
+        self.additional_displays = QListWidget()
+        self.additional_displays.setMaximumHeight(100)
+        self.additional_displays.setAccessibleName("Additional displays to control")
+        selected = saved.get("additional_displays")
+        self.enabled_displays = (
+            {key for key in selected if isinstance(key, str)}
+            if isinstance(selected, list)
+            else set()
+        )
+        self.additional_displays.itemChanged.connect(self.update_enabled_display)
+        self.update_display_choices()
         self.monitor = QCheckBox("Monitor only (no brightness changes)")
         self.monitor.setChecked(True)
         self.restore = QCheckBox("Restore brightness when stopped")
@@ -93,7 +105,9 @@ class LinuxWindow(QWidget):
             }
         self.load_profile()
         self.display.currentIndexChanged.connect(self.switch_profile)
+        self.display.currentIndexChanged.connect(self.update_display_choices)
         self.edid.editingFinished.connect(self.switch_profile)
+        self.edid.editingFinished.connect(self.update_display_choices)
         self.sample_dim = QPushButton("Measure dim room")
         self.sample_bright = QPushButton("Measure bright room")
         self.reset_calibration = QPushButton("Clear light calibration")
@@ -120,7 +134,8 @@ class LinuxWindow(QWidget):
             self.display,
             self.edid,
             self.refresh,
-            self.multi,
+            QLabel("Additional displays to control"),
+            self.additional_displays,
             self.monitor,
             self.restore,
             QLabel("Curve"),
@@ -213,6 +228,26 @@ class LinuxWindow(QWidget):
             self.active_profile = target
             self.load_profile()
 
+    def update_enabled_display(self, item):
+        key = item.data(Qt.UserRole)
+        if item.checkState() == Qt.Checked:
+            self.enabled_displays.add(key)
+        else:
+            self.enabled_displays.discard(key)
+
+    def update_display_choices(self):
+        blocked = self.additional_displays.blockSignals(True)
+        self.additional_displays.clear()
+        for index in range(self.display.count()):
+            key = self.display.itemData(index)
+            if key in ("ddc", self.profile_key()):
+                continue
+            item = QListWidgetItem(self.display.itemText(index))
+            item.setData(Qt.UserRole, key)
+            item.setCheckState(Qt.Checked if key in self.enabled_displays else Qt.Unchecked)
+            self.additional_displays.addItem(item)
+        self.additional_displays.blockSignals(blocked)
+
     def refresh_devices(self):
         from collections import Counter
 
@@ -246,6 +281,7 @@ class LinuxWindow(QWidget):
         self.display.blockSignals(blocked)
         if hasattr(self, "active_profile"):
             self.switch_profile()
+            self.update_display_choices()
 
     def set_busy(self, busy):
         for control in (
@@ -253,7 +289,7 @@ class LinuxWindow(QWidget):
             self.display,
             self.edid,
             self.refresh,
-            self.multi,
+            self.additional_displays,
             self.monitor,
             self.restore,
             self.curve,
@@ -292,6 +328,7 @@ class LinuxWindow(QWidget):
                         display=self.display.currentData(),
                         edid=self.edid.text().strip(),
                         display_profiles=self.display_profiles,
+                        additional_displays=sorted(self.enabled_displays),
                     )
                 ),
             )
@@ -324,10 +361,10 @@ class LinuxWindow(QWidget):
         if not check and not self.save_current_profile():
             return
         additional = []
-        if not check and self.multi.isChecked():
+        if not check:
             for index in range(self.display.count()):
                 key = self.display.itemData(index)
-                if key in ("ddc", self.active_profile):
+                if key not in self.enabled_displays or key in ("ddc", self.active_profile):
                     continue
                 profile = self.display_profiles.get(key)
                 profile = profile if isinstance(profile, dict) else {}
