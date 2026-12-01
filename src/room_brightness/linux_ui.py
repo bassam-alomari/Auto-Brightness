@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import sys
+from subprocess import TimeoutExpired
 import time
 from threading import Event, Thread
 
@@ -14,6 +15,7 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QLabel,
+    QMessageBox,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
@@ -26,7 +28,14 @@ from PySide6.QtWidgets import (
 from .adaptive import CURVES, image_target, valid_light_range
 from .metering import average_pair
 from .recovery import write_atomic
-from .linux_control import Backlight, DdcDisplay, capture, check_write, run_session
+from .linux_control import (
+    Backlight,
+    DdcDisplay,
+    DisplayDisconnected,
+    capture,
+    check_write,
+    run_session,
+)
 
 
 REASONS = {
@@ -41,6 +50,19 @@ REASONS = {
     "scene_changed": "The room lighting changed.",
     "cancelled": "Measurement stopped.",
 }
+
+
+def diagnose_device(action):
+    try:
+        return f"Ready | {action()}"
+    except InterruptedError:
+        raise
+    except (DisplayDisconnected, FileNotFoundError):
+        return "Disconnected or unavailable."
+    except PermissionError:
+        return "Permission denied. Check device access for your account."
+    except (OSError, RuntimeError, ValueError, TimeoutExpired) as error:
+        return str(error)
 
 
 class LinuxWindow(QWidget):
@@ -145,11 +167,17 @@ class LinuxWindow(QWidget):
         self.save_profile = QPushButton("Save display settings")
         self.preview.clicked.connect(lambda: self.launch(check=True, measure="preview"))
         self.save_profile.clicked.connect(self.save_current_profile)
+        self.setup = QPushButton("Setup guide and device check")
+        self.setup.clicked.connect(self.open_setup)
         self.check = QPushButton("Check compatibility (read-only)")
         self.write_check = QPushButton("Test brightness change and restore")
         self.start = QPushButton("Start")
         self.stop_button = QPushButton("Stop")
-        self.details = QLabel("Choose a camera and display.")
+        self.details = QLabel(
+            "First setup: choose your camera and displays, then open the setup guide."
+            if not saved
+            else "Choose a camera and display."
+        )
         self.details.setWordWrap(True)
         for control in (
             QLabel("Camera"),
@@ -174,6 +202,7 @@ class LinuxWindow(QWidget):
             self.calibration_status,
             self.preview,
             self.save_profile,
+            self.setup,
             self.check,
             self.write_check,
             self.start,
@@ -344,6 +373,7 @@ class LinuxWindow(QWidget):
             self.preview,
             self.save_profile,
             self.start,
+            self.setup,
             self.check,
             self.write_check,
         ):
@@ -407,6 +437,20 @@ class LinuxWindow(QWidget):
         self.details.setText("Display settings saved.")
         return True
 
+    def open_setup(self):
+        prompt = QMessageBox(self)
+        prompt.setWindowTitle("Linux setup")
+        prompt.setText(
+            "1. Choose a camera and primary display. Tick any additional displays you want.\n"
+            "2. Check the selected devices. The check reads brightness and light only.\n"
+            "3. Start in monitor mode to preview targets. Turn monitor mode off to apply them."
+        )
+        check = prompt.addButton("Check selected devices", QMessageBox.AcceptRole)
+        prompt.addButton(QMessageBox.Close)
+        prompt.exec()
+        if prompt.clickedButton() == check:
+            self.launch(check=True, measure="setup")
+
     def launch(self, check, write_check=False, measure=None):
         if self.worker and self.worker.is_alive():
             return
@@ -420,10 +464,11 @@ class LinuxWindow(QWidget):
             return
         external = target == "ddc" or target.startswith("edid:")
         edid = target[5:] if target.startswith("edid:") else self.edid.text().strip()
+        selected_primary = "edid:" + edid if external else target
         monitor, restore = self.monitor.isChecked(), self.restore.isChecked()
         self.switch_profile()
         curve, low, high = self.curve.currentText(), self.low.value(), self.high.value()
-        if low >= high:
+        if low >= high and measure != "setup":
             self.details.setText("Minimum brightness must be below maximum.")
             return
         light_range = self.light_range()
@@ -431,7 +476,7 @@ class LinuxWindow(QWidget):
         if not check and not self.save_current_profile():
             return
         additional = []
-        if not check:
+        if not check or measure == "setup":
             for index in range(self.display.count()):
                 key = self.display.itemData(index)
                 if key not in self.enabled_displays or key in ("ddc", self.active_profile):
@@ -465,6 +510,29 @@ class LinuxWindow(QWidget):
 
         def work():
             try:
+                if measure == "setup":
+
+                    def camera_check():
+                        return f"light {capture(camera, self.stop.is_set)['level']:.1f}/255"
+
+                    rows = [f"Camera: {diagnose_device(camera_check)}"]
+                    selections = [("Primary display", selected_primary)] + [
+                        (name, key) for name, key, *_ in additional
+                    ]
+                    for name, key in selections:
+                        if self.stop.is_set():
+                            self.report_stop()
+                            return
+
+                        def display_check():
+                            selected = (
+                                DdcDisplay(key[5:]) if key.startswith("edid:") else Backlight(key)
+                            )
+                            return f"brightness {selected.read()}%"
+
+                        rows.append(f"{name}: {diagnose_device(display_check)}")
+                    self.status.emit("\n".join(rows))
+                    return
                 if measure:
                     reading = average_pair(
                         capture(camera, self.stop.is_set), capture(camera, self.stop.is_set)
@@ -567,7 +635,7 @@ class LinuxWindow(QWidget):
                 self.status.emit(
                     "Permission denied. Check your camera or display device permissions."
                 )
-            except (OSError, RuntimeError, ValueError) as error:
+            except (OSError, RuntimeError, ValueError, TimeoutExpired) as error:
                 self.status.emit(str(error))
             finally:
                 self.done.emit()
