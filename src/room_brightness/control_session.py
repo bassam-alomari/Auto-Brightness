@@ -20,11 +20,12 @@ def evaluate_target(controller, reading, current, now):
 
 
 class ControlSession:
-    def __init__(self, controller, read, write, monitor=False):
+    def __init__(self, controller, read, write, monitor=False, *, gradual=False):
         self.controller = controller
         self.read = read
         self.write = write
         self.monitor = monitor
+        self.gradual = gradual
         self._lock = Lock()
         self._generation = 0
 
@@ -50,6 +51,12 @@ class ControlSession:
                 return Decision(fresh, fresh, "cancelled")
             if self.controller.observe(fresh, time.monotonic()):
                 return Decision(fresh, fresh, "manual_hold")
-            actual = self.write(decision.target)
+            target = decision.target
+            if self.gradual:
+                delta = target - fresh
+                if abs(delta) < 3:
+                    return Decision(fresh, decision.target, "within_threshold")
+                target = fresh + max(-10, min(10, delta))
+            actual = self.write(target)
             self.controller.committed(actual)
         return Decision(actual, decision.target, decision.reason, True)

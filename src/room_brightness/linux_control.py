@@ -143,11 +143,12 @@ def capture(path, cancelled=lambda: False):
 
 
 class DisplaySession:
-    def __init__(self, device, monitor, low, high, curve, light_range=None):
+    def __init__(self, device, monitor, low, high, curve, light_range=None, *, gradual=False):
         self.device = device
         self.original = device.read()
         self.last_write = None
         self.write_ms = None
+        self.write_attempts = 0
         self.controller = AdaptiveController(
             low=low,
             high=high,
@@ -157,9 +158,12 @@ class DisplaySession:
             options=DEFAULTS.copy(),
             expected=self.original,
         )
-        self.session = ControlSession(self.controller, device.read, self.write, monitor=monitor)
+        self.session = ControlSession(
+            self.controller, device.read, self.write, monitor=monitor, gradual=gradual
+        )
 
     def write(self, target):
+        self.write_attempts += 1
         started = time.monotonic()
         self.last_write = self.device.write(target)
         self.write_ms = round((time.monotonic() - started) * 1000)
@@ -201,6 +205,7 @@ def run_session(
     diagnose=None,
     paused=lambda: False,
     new_displays=tuple,
+    gradual=False,
 ):
     def cancelled():
         return stop.is_set() or paused()
@@ -213,7 +218,7 @@ def run_session(
 
     primary = None
     try:
-        primary = DisplaySession(device, monitor, low, high, curve, light_range)
+        primary = DisplaySession(device, monitor, low, high, curve, light_range, gradual=gradual)
     except DisplayDisconnected:
         if not watch:
             raise
@@ -245,7 +250,9 @@ def run_session(
             if waiting_for_display:
                 try:
                     if primary is None:
-                        primary = DisplaySession(device, monitor, low, high, curve, light_range)
+                        primary = DisplaySession(
+                            device, monitor, low, high, curve, light_range, gradual=gradual
+                        )
                     else:
                         device.require_connected()
                 except DisplayDisconnected:
@@ -308,7 +315,7 @@ def run_session(
                 if stop.is_set():
                     break
                 try:
-                    others[name] = DisplaySession(args[0], monitor, *args[1:])
+                    others[name] = DisplaySession(args[0], monitor, *args[1:], gradual=gradual)
                 except DisplayDisconnected:
                     continue
                 except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
@@ -353,6 +360,8 @@ def run_session(
                 metrics(
                     {
                         "camera_attempts": camera_attempts,
+                        "brightness_write_attempts": (primary.write_attempts if primary else 0)
+                        + sum(endpoint.write_attempts for endpoint in others.values()),
                         "elapsed_ms": round((time.monotonic() - session_started) * 1000),
                         "light_level": level,
                         "primary_target": row["target"] if row is not None else None,
@@ -475,6 +484,11 @@ def main(argv=None):
     parser.add_argument(
         "--metrics", action="store_true", help="Print camera attempts and target timing"
     )
+    parser.add_argument(
+        "--gradual",
+        action="store_true",
+        help="Limit brightness steps and ignore changes below 3 points",
+    )
     options = parser.parse_args(argv)
     if options.check and (options.apply or options.watch):
         parser.error("--check cannot be combined with --apply or --watch.")
@@ -526,6 +540,7 @@ def main(argv=None):
             watch=options.watch,
             restore=options.restore,
             adaptive_interval=not options.fixed_interval,
+            gradual=options.gradual,
             metrics=(lambda row: print(json.dumps({"metrics": row}), flush=True))
             if options.metrics
             else None,

@@ -59,6 +59,7 @@ REASONS = {
     "light_recovery": "Increasing brightness as the light returns.",
     "scene_changed": "The room lighting changed.",
     "cancelled": "Measurement stopped.",
+    "within_threshold": "The proposed change is smaller than 3 points.",
 }
 
 
@@ -134,6 +135,7 @@ class LinuxWindow(QWidget):
         self.monitor.setChecked(True)
         self.restore = QCheckBox("Restore brightness when stopped")
         self.restore.setChecked(True)
+        self.gradual = QCheckBox("Change brightness gradually")
         self.curve = QComboBox()
         self.curve.addItems(list(CURVES))
         self.low, self.high = QSpinBox(), QSpinBox()
@@ -211,6 +213,7 @@ class LinuxWindow(QWidget):
             self.additional_displays,
             self.monitor,
             self.restore,
+            self.gradual,
             QLabel("Curve"),
             self.curve,
             QLabel("Minimum brightness"),
@@ -473,6 +476,7 @@ class LinuxWindow(QWidget):
             self.additional_displays,
             self.monitor,
             self.restore,
+            self.gradual,
             self.curve,
             self.low,
             self.high,
@@ -731,6 +735,7 @@ class LinuxWindow(QWidget):
         edid = target[5:] if target.startswith("edid:") else self.edid.text().strip()
         selected_primary = "edid:" + edid if external else target
         monitor, restore = self.monitor.isChecked(), self.restore.isChecked()
+        gradual = self.gradual.isChecked()
         self.switch_profile()
         curve, low, high = self.curve.currentText(), self.low.value(), self.high.value()
         if low >= high and measure != "setup":
@@ -947,6 +952,7 @@ class LinuxWindow(QWidget):
                         wake=self.wake,
                         diagnose=recheck_displays,
                         paused=self.paused.is_set,
+                        gradual=gradual,
                     )
                 if self.stop.is_set():
                     self.report_stop()
