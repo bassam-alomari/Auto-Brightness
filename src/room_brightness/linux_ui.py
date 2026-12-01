@@ -9,11 +9,12 @@ from subprocess import TimeoutExpired
 import time
 from threading import Event, Thread
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSignalBlocker, Qt, Signal
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
+    QFileDialog,
     QLabel,
     QMessageBox,
     QLineEdit,
@@ -27,6 +28,7 @@ from PySide6.QtWidgets import (
 
 from .adaptive import CURVES, image_target, valid_light_range
 from .metering import average_pair
+from .linux_backup import read_backup, validate_preferences
 from .recovery import write_atomic
 from .linux_control import (
     Backlight,
@@ -98,14 +100,7 @@ class LinuxWindow(QWidget):
         self.additional_displays = QListWidget()
         self.additional_displays.setMaximumHeight(100)
         self.additional_displays.setAccessibleName("Additional displays to control")
-        selected = saved.get("additional_displays")
-        self.enabled_displays = (
-            {key for key in selected if isinstance(key, str)}
-            if isinstance(selected, list)
-            else set()
-        )
         self.additional_displays.itemChanged.connect(self.update_enabled_display)
-        self.update_display_choices()
         self.monitor = QCheckBox("Monitor only (no brightness changes)")
         self.monitor.setChecked(True)
         self.restore = QCheckBox("Restore brightness when stopped")
@@ -115,42 +110,7 @@ class LinuxWindow(QWidget):
         self.low, self.high = QSpinBox(), QSpinBox()
         for field in (self.low, self.high):
             field.setRange(1, 100)
-        if isinstance(saved.get("camera"), str):
-            self.camera.setCurrentIndex(self.camera.findText(saved["camera"]))
-        if isinstance(saved.get("display"), str):
-            self.select_display(saved["display"])
-        if isinstance(saved.get("edid"), str):
-            self.edid.setText(saved["edid"])
-        profiles = saved.get("display_profiles")
-        self.display_profiles = profiles if isinstance(profiles, dict) else {}
-        calibrations = saved.get("camera_calibrations")
-        self.camera_calibrations = (
-            {
-                key: {
-                    camera: reading
-                    for camera, reading in entry.items()
-                    if valid_light_range(reading)
-                }
-                for key, entry in calibrations.items()
-                if isinstance(entry, dict)
-            }
-            if isinstance(calibrations, dict)
-            else {}
-        )
-        saved_camera = saved.get("camera")
-        if isinstance(saved_camera, str) and not isinstance(calibrations, dict):
-            for key, profile in self.display_profiles.items():
-                if isinstance(profile, dict) and valid_light_range(profile.get("light_range")):
-                    self.camera_calibrations[key] = {saved_camera: profile["light_range"]}
-        self.calibration_drafts = {}
-        self.active_profile = self.profile_key()
-        if self.active_profile and self.active_profile not in self.display_profiles:
-            self.display_profiles[self.active_profile] = {
-                key: saved[key] for key in ("curve", "low", "high") if key in saved
-            }
-        self.record_saved_profiles()
-        self.load_profile()
-        self.update_display_choices()
+        self.load_preferences(saved)
         self.display.currentIndexChanged.connect(self.switch_profile)
         self.display.currentIndexChanged.connect(self.update_display_choices)
         self.edid.editingFinished.connect(self.switch_profile)
@@ -169,6 +129,10 @@ class LinuxWindow(QWidget):
         self.save_profile = QPushButton("Save display settings")
         self.preview.clicked.connect(lambda: self.launch(check=True, measure="preview"))
         self.save_profile.clicked.connect(self.save_current_profile)
+        self.export_backup = QPushButton("Export saved settings")
+        self.import_backup = QPushButton("Import settings backup")
+        self.export_backup.clicked.connect(self.export_preferences)
+        self.import_backup.clicked.connect(self.import_preferences)
         self.setup = QPushButton("Setup guide and device check")
         self.setup.clicked.connect(self.open_setup)
         self.check = QPushButton("Check compatibility (read-only)")
@@ -209,6 +173,8 @@ class LinuxWindow(QWidget):
             self.calibration_status,
             self.preview,
             self.save_profile,
+            self.export_backup,
+            self.import_backup,
             self.setup,
             self.check,
             self.write_check,
@@ -226,6 +192,52 @@ class LinuxWindow(QWidget):
         self.status.connect(self.details.setText)
         self.done.connect(lambda: self.set_busy(False))
         self.set_busy(False)
+
+    def load_preferences(self, saved):
+        selected = saved.get("additional_displays")
+        self.enabled_displays = (
+            {key for key in selected if isinstance(key, str)}
+            if isinstance(selected, list)
+            else set()
+        )
+        with QSignalBlocker(self.camera), QSignalBlocker(self.display):
+            if isinstance(saved.get("camera"), str):
+                self.camera.setCurrentIndex(self.camera.findText(saved["camera"]))
+            elif "camera" in saved:
+                self.camera.setCurrentIndex(-1)
+            self.edid.setText(saved["edid"] if isinstance(saved.get("edid"), str) else "")
+            if isinstance(saved.get("display"), str):
+                self.select_display(saved["display"])
+        profiles = saved.get("display_profiles")
+        self.display_profiles = profiles if isinstance(profiles, dict) else {}
+        calibrations = saved.get("camera_calibrations")
+        self.camera_calibrations = (
+            {
+                key: {
+                    camera: reading
+                    for camera, reading in entry.items()
+                    if valid_light_range(reading)
+                }
+                for key, entry in calibrations.items()
+                if isinstance(entry, dict)
+            }
+            if isinstance(calibrations, dict)
+            else {}
+        )
+        saved_camera = saved.get("camera")
+        if isinstance(saved_camera, str) and not isinstance(calibrations, dict):
+            for key, profile in self.display_profiles.items():
+                if isinstance(profile, dict) and valid_light_range(profile.get("light_range")):
+                    self.camera_calibrations[key] = {saved_camera: profile["light_range"]}
+        self.calibration_drafts = {}
+        self.active_profile = self.profile_key()
+        if self.active_profile and self.active_profile not in self.display_profiles:
+            self.display_profiles[self.active_profile] = {
+                key: saved[key] for key in ("curve", "low", "high") if key in saved
+            }
+        self.record_saved_profiles()
+        self.load_profile()
+        self.update_display_choices()
 
     def profile_key(self):
         target = self.display.currentData()
@@ -382,6 +394,8 @@ class LinuxWindow(QWidget):
             self.preview,
             self.save_profile,
             self.start,
+            self.export_backup,
+            self.import_backup,
             self.setup,
             self.check,
             self.write_check,
@@ -465,6 +479,66 @@ class LinuxWindow(QWidget):
         self.record_saved_profiles()
         self.details.setText("Display settings saved.")
         return True
+
+    def export_preferences(self):
+        filename, _ = QFileDialog.getSaveFileName(
+            self, "Export saved Linux settings", "auto-brightness-linux.json", "JSON (*.json)"
+        )
+        if not filename:
+            return
+        try:
+            if Path(filename).resolve() == self.settings_path.resolve():
+                raise ValueError("Choose a separate file for your backup.")
+            settings = validate_preferences(
+                json.loads(self.settings_path.read_text(encoding="utf-8"))
+            )
+            write_atomic(
+                Path(filename),
+                json.dumps(
+                    {"app": "Auto Brightness Linux", "format": 1, "settings": settings}, indent=2
+                ),
+            )
+        except FileNotFoundError:
+            self.details.setText("Save display settings before exporting.")
+        except (OSError, ValueError) as error:
+            self.details.setText(f"Could not export settings: {error}")
+        else:
+            self.details.setText("Saved settings exported.")
+
+    def import_preferences(self):
+        filename, _ = QFileDialog.getOpenFileName(
+            self, "Import Linux settings", "", "JSON (*.json)"
+        )
+        if not filename:
+            return
+        try:
+            settings = read_backup(Path(filename))
+            calibration_count = sum(map(len, settings["camera_calibrations"].values()))
+            preview = (
+                f"Camera: {settings['camera'] or 'None'}\n"
+                f"Display profiles: {len(settings['display_profiles'])}\n"
+                f"Additional displays: {len(settings['additional_displays'])}\n"
+                f"Camera calibrations: {calibration_count}\n\n"
+                "Replace saved Linux settings and discard unsaved edits?"
+            )
+            if (
+                QMessageBox.question(
+                    self,
+                    "Preview settings backup",
+                    preview,
+                    QMessageBox.Yes | QMessageBox.No,
+                    QMessageBox.No,
+                )
+                != QMessageBox.Yes
+            ):
+                return
+            self.settings_path.parent.mkdir(parents=True, exist_ok=True)
+            write_atomic(self.settings_path, json.dumps(settings))
+        except (OSError, ValueError) as error:
+            self.details.setText(f"Could not import settings: {error}")
+        else:
+            self.load_preferences(settings)
+            self.details.setText("Settings imported. Check available devices before starting.")
 
     def open_setup(self):
         prompt = QMessageBox(self)
