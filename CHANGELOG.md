@@ -1,3 +1,12 @@
+# 0.11.2
+
+- Guide first-time Linux setup with read-only camera and per-display device checks.
+- Recheck displays during an active session without stopping healthy displays.
+- Export saved Linux settings and preview a backup before importing.
+- Try the proposed brightness on the selected display for eight seconds, with automatic restoration or an explicit Keep action.
+- Keep Stop and session controls visible in shorter windows.
+- Continue to treat Linux as a preview pending verification on physical camera and display hardware.
+
 # 0.11.1
 
 - Choose individual additional displays in the Linux preview and retain those choices.
