@@ -376,6 +376,45 @@ def power_mode(root=Path("/sys/class/power_supply")):
     return "battery" if external and not any(external) else "ac"
 
 
+def trial_brightness(device, target, keep, stop, wake, on_applied, seconds=8):
+    original, maximum = device.native_levels()
+    if not 0 <= original <= maximum or maximum < 1 or not 1 <= target <= 100:
+        raise ValueError("Invalid brightness for trial.")
+    proposed = max(1, round(target * maximum / 100))
+    if proposed == original:
+        return "Brightness already matches the proposed value."
+    if stop.is_set():
+        return "Brightness trial cancelled."
+
+    kept = False
+    try:
+        device.set_native(proposed)
+        if device.native_levels() != (proposed, maximum):
+            raise RuntimeError("The display did not confirm the trial brightness.")
+        on_applied()
+        wake.wait(seconds)
+        kept = keep.is_set() and not stop.is_set()
+    finally:
+        if not kept:
+            try:
+                current = device.native_levels()
+                if current == (proposed, maximum):
+                    device.set_native(original)
+                    if device.native_levels() != (original, maximum):
+                        raise RuntimeError("The original value did not match the readback.")
+                elif current[1] != maximum:
+                    raise RuntimeError("The display brightness range changed during the trial.")
+            except (OSError, RuntimeError, ValueError, subprocess.TimeoutExpired) as error:
+                raise RuntimeError(
+                    f"Could not verify restoration after the brightness trial: {error}"
+                ) from error
+    if kept:
+        return "Trial brightness kept on this display."
+    if current == (proposed, maximum) or current == (original, maximum):
+        return "Original brightness restored."
+    return "The display brightness changed during the trial. Leaving it as set."
+
+
 def check_write(device):
     original, maximum = device.native_levels()
     if not 0 < original <= maximum or maximum < 2:

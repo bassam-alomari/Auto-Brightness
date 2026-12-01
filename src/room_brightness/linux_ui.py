@@ -37,6 +37,7 @@ from .linux_control import (
     capture,
     check_write,
     run_session,
+    trial_brightness,
 )
 
 
@@ -72,6 +73,7 @@ class LinuxWindow(QWidget):
     done = Signal()
     light_sample = Signal(str, float)
     diagnostics_status = Signal(str)
+    trial_applied = Signal()
 
     def __init__(self):
         super().__init__()
@@ -79,6 +81,7 @@ class LinuxWindow(QWidget):
         self.resize(480, 350)
         self.stop = Event()
         self.wake = Event()
+        self.keep = Event()
         self.stop_requested_at = None
         self.worker = None
         config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
@@ -126,6 +129,11 @@ class LinuxWindow(QWidget):
         self.light_sample.connect(self.set_light_sample)
         self.camera.currentTextChanged.connect(self.load_calibration)
         self.preview = QPushButton("Preview target brightness (read-only)")
+        self.trial = QPushButton("Try proposed brightness for 8 seconds")
+        self.keep_trial = QPushButton("Keep trial brightness")
+        self.trial.clicked.connect(lambda: self.launch(check=True, measure="trial"))
+        self.keep_trial.clicked.connect(self.keep_trial_brightness)
+        self.trial_applied.connect(self.enable_trial_keep)
         self.save_profile = QPushButton("Save display settings")
         self.preview.clicked.connect(lambda: self.launch(check=True, measure="preview"))
         self.save_profile.clicked.connect(self.save_current_profile)
@@ -172,6 +180,7 @@ class LinuxWindow(QWidget):
             self.reset_calibration,
             self.calibration_status,
             self.preview,
+            self.trial,
             self.save_profile,
             self.export_backup,
             self.import_backup,
@@ -181,6 +190,7 @@ class LinuxWindow(QWidget):
             self.start,
             self.stop_button,
             self.recheck,
+            self.keep_trial,
             self.diagnostics,
             self.details,
         ):
@@ -392,6 +402,7 @@ class LinuxWindow(QWidget):
             self.sample_bright,
             self.reset_calibration,
             self.preview,
+            self.trial,
             self.save_profile,
             self.start,
             self.export_backup,
@@ -404,11 +415,22 @@ class LinuxWindow(QWidget):
         self.stop_button.setEnabled(busy)
         if not busy:
             self.recheck.setEnabled(False)
+            self.keep_trial.setEnabled(False)
 
     def request_stop(self):
         if self.stop_requested_at is None:
             self.stop_requested_at = time.monotonic()
         self.stop.set()
+        self.wake.set()
+
+    def enable_trial_keep(self):
+        self.keep_trial.setEnabled(
+            bool(self.worker and self.worker.is_alive() and not self.stop.is_set())
+        )
+
+    def keep_trial_brightness(self):
+        self.keep_trial.setEnabled(False)
+        self.keep.set()
         self.wake.set()
 
     def request_display_check(self):
@@ -611,6 +633,7 @@ class LinuxWindow(QWidget):
         ]
         self.stop.clear()
         self.wake.clear()
+        self.keep.clear()
         self.stop_requested_at = None
         self.set_busy(True)
         self.recheck.setEnabled(not check)
@@ -641,7 +664,21 @@ class LinuxWindow(QWidget):
                                 "Check that the camera is uncovered and measure again."
                             )
                         level = reading["level"]
-                        if measure == "preview":
+                        if measure == "trial":
+                            device = DdcDisplay(edid) if external else Backlight(target)
+                            predicted = image_target(level, low, high, curve, light_range)
+
+                            def on_applied():
+                                self.status.emit(
+                                    f"Trying {predicted}% for 8 seconds. Keep it or wait for restoration."
+                                )
+                                self.trial_applied.emit()
+
+                            result = trial_brightness(
+                                device, predicted, self.keep, self.stop, self.wake, on_applied
+                            )
+                            self.status.emit(result)
+                        elif measure == "preview":
                             current = image_target(level, *baseline)
                             predicted = image_target(level, low, high, curve, light_range)
                             self.status.emit(
