@@ -1,6 +1,7 @@
 """Desktop controls for the Linux preview."""
 
 from copy import deepcopy
+from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -80,6 +81,7 @@ class LinuxWindow(QWidget):
     light_sample = Signal(str, float)
     diagnostics_status = Signal(str)
     trial_applied = Signal()
+    event_recorded = Signal(str)
 
     def __init__(self):
         super().__init__()
@@ -191,6 +193,10 @@ class LinuxWindow(QWidget):
             else "Choose a camera and display."
         )
         self.details.setWordWrap(True)
+        self.history = QListWidget()
+        self.history.setAccessibleName("Recent brightness events")
+        self.history.setMaximumHeight(130)
+        self.event_recorded.connect(self.add_history_entry)
         self.diagnostics = QLabel()
         self.diagnostics.setWordWrap(True)
         self.diagnostics_status.connect(self.diagnostics.setText)
@@ -223,6 +229,8 @@ class LinuxWindow(QWidget):
             self.setup,
             self.check,
             self.write_check,
+            QLabel("Recent brightness events"),
+            self.history,
         ):
             controls.addWidget(control)
         feedback = QWidget()
@@ -493,6 +501,11 @@ class LinuxWindow(QWidget):
             self.recheck.setEnabled(False)
             self.keep_trial.setEnabled(False)
 
+    def add_history_entry(self, message):
+        self.history.insertItem(0, f"{datetime.now():%H:%M:%S} | {message}")
+        if self.history.count() > 30:
+            self.history.takeItem(self.history.count() - 1)
+
     def show_from_tray(self):
         self.showNormal()
         self.raise_()
@@ -521,6 +534,7 @@ class LinuxWindow(QWidget):
         self.wake.set()
         self.pause_timer.start(15 * 60 * 1000)
         self.details.setText("Automatic brightness paused for 15 minutes.")
+        self.add_history_entry("Automatic brightness paused for 15 minutes.")
         self.update_pause_controls()
 
     def resume_control(self):
@@ -529,6 +543,7 @@ class LinuxWindow(QWidget):
         if self.monitoring:
             self.wake.set()
             self.details.setText("Resuming automatic brightness.")
+            self.add_history_entry("Automatic brightness resumed.")
         self.update_pause_controls()
 
     def request_stop(self):
@@ -817,6 +832,13 @@ class LinuxWindow(QWidget):
                     )
                 else:
                     statuses = {}
+                    previous = {}
+
+                    def record(name, state, message):
+                        if previous.get(name) != state:
+                            previous[name] = state
+                            self.event_recorded.emit(f"{name}: {message}")
+
                     diagnostics = []
 
                     def recheck_displays():
@@ -828,11 +850,22 @@ class LinuxWindow(QWidget):
                             return
                         if "paused" in row:
                             statuses["primary"] = row["paused"]
+                            key = (
+                                "Primary display"
+                                if row["paused"].startswith("Display disconnected")
+                                else "Session"
+                            )
+                            record(key, ("waiting", row["paused"]), row["paused"])
                             self.status.emit("\n".join(statuses.values()))
                             return
                         if "display_error" in row:
                             name = row["display_error"].split(":", 1)[0]
                             statuses[name] = row["display_error"]
+                            record(
+                                name,
+                                ("error", row["display_error"]),
+                                row["display_error"].partition(": ")[2],
+                            )
                             self.status.emit("\n".join(statuses.values()))
                             return
                         action = (
@@ -845,6 +878,22 @@ class LinuxWindow(QWidget):
                         )
                         reason = REASONS.get(row["reason"], default)
                         name = row.get("display", "primary")
+                        label = row.get("display", "Primary display")
+                        if previous.get("Session", ("",))[0] == "waiting":
+                            record("Session", ("ready",), "Fresh readings available.")
+                        if previous.get(label, ("",))[0] in ("waiting", "error"):
+                            record(label, ("ready",), "Display responding again.")
+                        if row["applied"]:
+                            record(
+                                label,
+                                ("applied", row["current"]),
+                                f"Brightness changed to {row['current']}%. {reason}",
+                            )
+                        elif row["reason"] in ("manual_hold", "possible_cover", "scene_changed"):
+                            record(label, (row["reason"],), reason)
+                        elif previous.get(label, ("",))[0] != "applied":
+                            previous[label] = ("ready",)
+
                         statuses[name] = (
                             (f"{name}: " if name != "primary" else "")
                             + f"{action} | Screen {row['current']}% | Target {row['target']}%"
