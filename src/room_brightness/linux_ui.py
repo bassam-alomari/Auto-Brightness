@@ -21,6 +21,8 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QPushButton,
+    QScrollArea,
+    QHBoxLayout,
     QSpinBox,
     QVBoxLayout,
     QWidget,
@@ -78,7 +80,7 @@ class LinuxWindow(QWidget):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Auto Brightness · Linux preview")
-        self.resize(480, 350)
+        self.resize(520, 680)
         self.stop = Event()
         self.wake = Event()
         self.keep = Event()
@@ -93,6 +95,14 @@ class LinuxWindow(QWidget):
         except (OSError, ValueError):
             saved = {}
         layout = QVBoxLayout(self)
+        content = QWidget()
+        controls = QVBoxLayout(content)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setWidget(content)
+        layout.addWidget(scroll)
+        footer = QHBoxLayout()
+        layout.addLayout(footer)
         self.camera = QComboBox()
         self.display = QComboBox()
         self.edid = QLineEdit()
@@ -130,7 +140,7 @@ class LinuxWindow(QWidget):
         self.camera.currentTextChanged.connect(self.load_calibration)
         self.preview = QPushButton("Preview target brightness (read-only)")
         self.trial = QPushButton("Try proposed brightness for 8 seconds")
-        self.keep_trial = QPushButton("Keep trial brightness")
+        self.keep_trial = QPushButton("Keep brightness")
         self.trial.clicked.connect(lambda: self.launch(check=True, measure="trial"))
         self.keep_trial.clicked.connect(self.keep_trial_brightness)
         self.trial_applied.connect(self.enable_trial_keep)
@@ -145,7 +155,7 @@ class LinuxWindow(QWidget):
         self.setup.clicked.connect(self.open_setup)
         self.check = QPushButton("Check compatibility (read-only)")
         self.write_check = QPushButton("Test brightness change and restore")
-        self.recheck = QPushButton("Recheck active displays")
+        self.recheck = QPushButton("Recheck displays")
         self.recheck.clicked.connect(self.request_display_check)
         self.start = QPushButton("Start")
         self.stop_button = QPushButton("Stop")
@@ -187,14 +197,19 @@ class LinuxWindow(QWidget):
             self.setup,
             self.check,
             self.write_check,
-            self.start,
-            self.stop_button,
-            self.recheck,
-            self.keep_trial,
-            self.diagnostics,
-            self.details,
         ):
-            layout.addWidget(control)
+            controls.addWidget(control)
+        feedback = QWidget()
+        feedback_layout = QVBoxLayout(feedback)
+        feedback_layout.addWidget(self.details)
+        feedback_layout.addWidget(self.diagnostics)
+        feedback_scroll = QScrollArea()
+        feedback_scroll.setWidgetResizable(True)
+        feedback_scroll.setWidget(feedback)
+        feedback_scroll.setMaximumHeight(145)
+        layout.insertWidget(1, feedback_scroll)
+        for button in (self.start, self.stop_button, self.recheck, self.keep_trial):
+            footer.addWidget(button)
         self.check.clicked.connect(lambda: self.launch(check=True))
         self.write_check.clicked.connect(lambda: self.launch(check=True, write_check=True))
         self.start.clicked.connect(lambda: self.launch(check=False))
