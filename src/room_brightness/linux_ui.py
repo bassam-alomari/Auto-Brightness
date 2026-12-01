@@ -92,6 +92,7 @@ class LinuxWindow(QWidget):
         self.wake = Event()
         self.keep = Event()
         self.paused = Event()
+        self.recheck_requested = Event()
         self.monitoring = False
         self.display_requests = SimpleQueue()
         self.live_display_keys = set()
@@ -568,6 +569,7 @@ class LinuxWindow(QWidget):
 
     def request_display_check(self):
         self.details.setText("Rechecking display connections after the current operation.")
+        self.recheck_requested.set()
         self.wake.set()
 
     def read_selected_displays(self, selections):
@@ -760,6 +762,7 @@ class LinuxWindow(QWidget):
         self.stop.clear()
         self.wake.clear()
         self.keep.clear()
+        self.recheck_requested.clear()
         self.stop_requested_at = None
         self.set_busy(True)
         self.monitoring = not check
@@ -847,6 +850,9 @@ class LinuxWindow(QWidget):
                     diagnostics = []
 
                     def recheck_displays():
+                        if not self.recheck_requested.is_set():
+                            return
+                        self.recheck_requested.clear()
                         diagnostics[:] = self.read_selected_displays(selections)
                         self.diagnostics_status.emit("\n".join(diagnostics))
 
