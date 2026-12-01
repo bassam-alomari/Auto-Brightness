@@ -69,12 +69,14 @@ class LinuxWindow(QWidget):
     status = Signal(str)
     done = Signal()
     light_sample = Signal(str, float)
+    diagnostics_status = Signal(str)
 
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Auto Brightness · Linux preview")
         self.resize(480, 350)
         self.stop = Event()
+        self.wake = Event()
         self.stop_requested_at = None
         self.worker = None
         config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
@@ -171,6 +173,8 @@ class LinuxWindow(QWidget):
         self.setup.clicked.connect(self.open_setup)
         self.check = QPushButton("Check compatibility (read-only)")
         self.write_check = QPushButton("Test brightness change and restore")
+        self.recheck = QPushButton("Recheck active displays")
+        self.recheck.clicked.connect(self.request_display_check)
         self.start = QPushButton("Start")
         self.stop_button = QPushButton("Stop")
         self.details = QLabel(
@@ -179,6 +183,9 @@ class LinuxWindow(QWidget):
             else "Choose a camera and display."
         )
         self.details.setWordWrap(True)
+        self.diagnostics = QLabel()
+        self.diagnostics.setWordWrap(True)
+        self.diagnostics_status.connect(self.diagnostics.setText)
         for control in (
             QLabel("Camera"),
             self.camera,
@@ -207,6 +214,8 @@ class LinuxWindow(QWidget):
             self.write_check,
             self.start,
             self.stop_button,
+            self.recheck,
+            self.diagnostics,
             self.details,
         ):
             layout.addWidget(control)
@@ -379,11 +388,31 @@ class LinuxWindow(QWidget):
         ):
             control.setEnabled(not busy)
         self.stop_button.setEnabled(busy)
+        if not busy:
+            self.recheck.setEnabled(False)
 
     def request_stop(self):
         if self.stop_requested_at is None:
             self.stop_requested_at = time.monotonic()
         self.stop.set()
+        self.wake.set()
+
+    def request_display_check(self):
+        self.details.setText("Rechecking display connections after the current operation.")
+        self.wake.set()
+
+    def read_selected_displays(self, selections):
+        rows = []
+        for name, key in selections:
+            if self.stop.is_set():
+                break
+
+            def display_check():
+                selected = DdcDisplay(key[5:]) if key.startswith("edid:") else Backlight(key)
+                return f"brightness {selected.read()}%"
+
+            rows.append(f"{name}: {diagnose_device(display_check)}")
+        return rows
 
     def record_saved_profiles(self):
         self.saved_profiles = deepcopy(self.display_profiles)
@@ -503,9 +532,15 @@ class LinuxWindow(QWidget):
                         self.calibration_for(key, camera),
                     )
                 )
+        selections = [("Primary display", selected_primary)] + [
+            (name, key) for name, key, *_ in additional
+        ]
         self.stop.clear()
+        self.wake.clear()
         self.stop_requested_at = None
         self.set_busy(True)
+        self.recheck.setEnabled(not check)
+        self.diagnostics.clear()
         self.details.setText("Reading devices…")
 
         def work():
@@ -516,21 +551,10 @@ class LinuxWindow(QWidget):
                         return f"light {capture(camera, self.stop.is_set)['level']:.1f}/255"
 
                     rows = [f"Camera: {diagnose_device(camera_check)}"]
-                    selections = [("Primary display", selected_primary)] + [
-                        (name, key) for name, key, *_ in additional
-                    ]
-                    for name, key in selections:
-                        if self.stop.is_set():
-                            self.report_stop()
-                            return
-
-                        def display_check():
-                            selected = (
-                                DdcDisplay(key[5:]) if key.startswith("edid:") else Backlight(key)
-                            )
-                            return f"brightness {selected.read()}%"
-
-                        rows.append(f"{name}: {diagnose_device(display_check)}")
+                    rows.extend(self.read_selected_displays(selections))
+                    if self.stop.is_set():
+                        self.report_stop()
+                        return
                     self.status.emit("\n".join(rows))
                     return
                 if measure:
@@ -568,6 +592,11 @@ class LinuxWindow(QWidget):
                     )
                 else:
                     statuses = {}
+                    diagnostics = []
+
+                    def recheck_displays():
+                        diagnostics[:] = self.read_selected_displays(selections)
+                        self.diagnostics_status.emit("\n".join(diagnostics))
 
                     def report(row):
                         if "paused" in row:
@@ -626,6 +655,8 @@ class LinuxWindow(QWidget):
                         curve=curve,
                         additional=endpoints,
                         light_range=light_range,
+                        wake=self.wake,
+                        diagnose=recheck_displays,
                     )
                 if self.stop.is_set():
                     self.report_stop()

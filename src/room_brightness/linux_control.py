@@ -197,7 +197,15 @@ def run_session(
     light_range=None,
     adaptive_interval=True,
     metrics=None,
+    wake=None,
+    diagnose=None,
 ):
+    def wait(seconds):
+        if wake is None:
+            return stop.wait(seconds)
+        wake.wait(seconds)
+        return stop.is_set()
+
     primary = None
     try:
         primary = DisplaySession(device, monitor, low, high, curve, light_range)
@@ -217,6 +225,10 @@ def run_session(
     session_started = time.monotonic()
     try:
         while not stop.is_set():
+            if wake is not None and wake.is_set():
+                wake.clear()
+                if not stop.is_set() and diagnose is not None:
+                    diagnose()
             primary_ready = True
             if waiting_for_display:
                 try:
@@ -227,7 +239,7 @@ def run_session(
                 except DisplayDisconnected:
                     primary_ready = False
                     if not others and not pending:
-                        if stop.wait(2):
+                        if wait(2):
                             break
                         continue
                 else:
@@ -250,7 +262,7 @@ def run_session(
                     raise
                 stable_count, stable_level = 0, None
                 report({"paused": "Camera disconnected. Waiting for the selected camera."})
-                if stop.wait(2):
+                if wait(2):
                     return
                 continue
             capture_ms = round((time.monotonic() - capture_started) * 1000)
@@ -301,7 +313,7 @@ def run_session(
                         result["current"] == result["target"] and not result["applied"]
                     )
             if waiting_for_display and not others and not pending:
-                if stop.wait(2):
+                if wait(2):
                     break
                 continue
             power = power_mode()
@@ -332,7 +344,7 @@ def run_session(
                         "power": power,
                     }
                 )
-            if not watch or stop.wait(interval):
+            if not watch or wait(interval):
                 break
     except InterruptedError:
         if not stop.is_set():
