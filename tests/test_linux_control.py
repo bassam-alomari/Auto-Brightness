@@ -13,6 +13,7 @@ from room_brightness.linux_control import (
     check_write,
     main,
     run_session,
+    trial_brightness,
 )
 from room_brightness.settings import DEFAULTS
 
@@ -261,3 +262,24 @@ class LinuxSessionRegressions(unittest.TestCase):
         self.assertIn("Waiting", rows[0]["paused"])
         self.assertEqual(rows[-1]["display"], "Secondary")
         primary.write.assert_not_called()
+
+    def test_trial_restores_the_exact_native_setting_or_keeps_on_request(self):
+        for action, expected in (("timeout", 127), ("stop", 127), ("keep", 153), ("manual", 180)):
+            with self.subTest(action=action):
+                device = Mock()
+                native = [127]
+                device.native_levels.side_effect = lambda: (native[0], 255)
+                device.set_native.side_effect = lambda value: native.__setitem__(0, value)
+                keep, stop, wake = Event(), Event(), Event()
+
+                def applied():
+                    self.assertEqual(native[0], 153)
+                    if action == "keep":
+                        keep.set()
+                    elif action == "stop":
+                        stop.set()
+                    elif action == "manual":
+                        native[0] = 180
+
+                trial_brightness(device, 60, keep, stop, wake, applied, seconds=0)
+                self.assertEqual(native[0], expected)

@@ -36,6 +36,12 @@ Use the read-only compatibility check first. The preview defaults to monitor-onl
 mode. Record the app version and mark each case passed, failed, or unavailable.
 
 - [ ] Run the read-only check on the built-in backlight and an external DDC/CI screen.
+- [ ] Run the setup checklist and compare each device status with the actual
+  connection and access permissions. Recheck the affected display during a session.
+- [ ] Export saved preferences and re-import the file. Cancel the preview once
+  and verify the existing settings stay intact.
+- [ ] Try a proposed brightness, wait for the timer, and verify the exact
+  original hardware level. Repeat with Stop, Keep, and a manual adjustment.
 - [ ] Run the explicit write-and-restore check and verify the original native level
   on both devices. Record any error or failed restoration.
 - [ ] Record dim and bright samples and choose the matching brightness limits.
