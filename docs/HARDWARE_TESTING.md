@@ -59,6 +59,15 @@ mode. Record the app version and mark each case passed, failed, or unavailable.
 - [ ] Suspend and resume during a capture pair. Confirm that the previous readings
   are discarded. Disconnect the selected camera and test Stop while waiting.
 
+- [ ] Pause from the window and the system tray. Confirm automatic writes pause,
+  resuming takes a fresh reading, and Stop works while the session is paused.
+- [ ] Connect a new monitor during a session. Verify that it appears, remains
+  untouched until selected, and receives its own target after joining.
+- [ ] Verify that the recent events list shows manual holds and reconnects.
+- [ ] Enable gradual brightness and compare the number of write attempts and
+  the time to reach a steady target with the option disabled. Use the same
+  display, light change, power source and starting brightness for each run.
+
 ### Compare camera polling and response
 
 Use the same camera and display, keep screen content constant and repeat on AC and
@@ -75,7 +84,9 @@ Compare capture attempts over equal elapsed windows, and subtract the elapsed
 time of the light change from the elapsed time of the first changed target.
 Repeat three times per mode and report the median and largest delay. The metric
 counts capture attempts, including attempts discarded during recovery. It is
-not a battery-drain or camera-driver power measurement.
+not a battery-drain or camera-driver power measurement. To compare writes,
+repeat with `--apply --restore` and compare `brightness_write_attempts` with and
+without `--gradual` over the same number of completed cycles.
 
 | Device | AC/battery | Mode | Attempts/min | Median delay | Largest delay | Result |
 | --- | --- | --- | --- | --- | --- | --- |

@@ -5,7 +5,7 @@ from threading import Event
 from unittest.mock import Mock, patch
 
 from room_brightness.adaptive import image_target
-from room_brightness.control_session import Decision
+from room_brightness.control_session import ControlSession, Decision
 from room_brightness.linux_control import (
     Backlight,
     DdcDisplay,
@@ -283,3 +283,63 @@ class LinuxSessionRegressions(unittest.TestCase):
 
                 trial_brightness(device, 60, keep, stop, wake, applied, seconds=0)
                 self.assertEqual(native[0], expected)
+
+    def test_pause_between_captures_discards_first_reading(self):
+        device = Mock()
+        device.read.return_value = 40
+        stop, paused = Event(), Event()
+
+        def first_capture(*args):
+            paused.set()
+            return self.reading
+
+        def end_while_paused(_):
+            stop.set()
+            return True
+
+        report = Mock()
+        with (
+            patch("room_brightness.linux_control.capture", side_effect=first_capture) as capture,
+            patch.object(stop, "wait", side_effect=end_while_paused),
+        ):
+            run_session("/dev/video0", device, stop, report, monitor=False, paused=paused.is_set)
+        capture.assert_called_once()
+        report.assert_not_called()
+        device.write.assert_not_called()
+
+    def test_display_can_join_after_the_first_cycle(self):
+        primary = Mock()
+        secondary = Mock()
+        primary.read.return_value = 40
+        secondary.read.return_value = 50
+        stop = Event()
+        rows = []
+
+        def report(row):
+            rows.append(row)
+            if row.get("display") == "Added":
+                stop.set()
+
+        requests = Mock(side_effect=[(), (("Added", secondary, 10, 80, "custom"),)])
+        with (
+            patch("room_brightness.linux_control.capture", return_value=self.reading) as capture,
+            patch.object(stop, "wait", return_value=False),
+        ):
+            run_session("/dev/video0", primary, stop, report, new_displays=requests)
+        self.assertEqual(capture.call_count, 4)
+        self.assertEqual([row.get("display") for row in rows], [None, None, "Added"])
+
+    def test_gradual_transition_caps_steps_and_skips_small_changes(self):
+        controller = Mock()
+        controller.observe.return_value = False
+        write = Mock(side_effect=lambda target: target)
+        session = ControlSession(controller, lambda: 50, write, gradual=True)
+        with patch("room_brightness.control_session.evaluate_target") as evaluate:
+            evaluate.return_value = Decision(50, 76, "image_curve")
+            decision = session.evaluate({}, session.generation())
+            write.assert_called_once_with(60)
+            self.assertEqual((decision.current, decision.target), (60, 76))
+            evaluate.return_value = Decision(50, 52, "image_curve")
+            decision = session.evaluate({}, session.generation())
+            self.assertEqual(decision.reason, "within_threshold")
+            self.assertEqual(write.call_count, 1)
