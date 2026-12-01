@@ -1,3 +1,11 @@
+# 0.11.3
+
+- Pause Linux automatic brightness for 15 minutes from the tray or window and resume with fresh measurements.
+- Discover newly connected displays during a session and add them only after selection.
+- Show the last 30 brightness events in the Linux window.
+- Offer gradual brightness changes and report write attempts for comparison.
+- Keep Linux in preview pending tests on physical camera and display hardware.
+
 # 0.11.2
 
 - Guide first-time Linux setup with read-only camera and per-display device checks.
