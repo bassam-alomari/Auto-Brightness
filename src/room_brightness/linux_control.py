@@ -200,6 +200,7 @@ def run_session(
     wake=None,
     diagnose=None,
     paused=lambda: False,
+    new_displays=tuple,
 ):
     def cancelled():
         return stop.is_set() or paused()
@@ -229,6 +230,9 @@ def run_session(
     session_started = time.monotonic()
     try:
         while not stop.is_set():
+            for name, *values in new_displays():
+                if name not in others:
+                    pending[name] = values
             if wake is not None and wake.is_set():
                 wake.clear()
                 if not stop.is_set() and diagnose is not None:

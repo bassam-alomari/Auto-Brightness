@@ -4,6 +4,7 @@ from copy import deepcopy
 import json
 import os
 from pathlib import Path
+from queue import Empty, SimpleQueue
 import sys
 from subprocess import TimeoutExpired
 import time
@@ -89,6 +90,11 @@ class LinuxWindow(QWidget):
         self.keep = Event()
         self.paused = Event()
         self.monitoring = False
+        self.display_requests = SimpleQueue()
+        self.live_display_keys = set()
+        self.display_timer = QTimer(self)
+        self.display_timer.setInterval(3000)
+        self.display_timer.timeout.connect(self.refresh_display_list)
         self.pause_timer = QTimer(self)
         self.pause_timer.setSingleShot(True)
         self.pause_timer.timeout.connect(self.resume_control)
@@ -376,6 +382,14 @@ class LinuxWindow(QWidget):
         key = item.data(Qt.UserRole)
         if item.checkState() == Qt.Checked:
             self.enabled_displays.add(key)
+            if self.monitoring and key not in self.live_display_keys:
+                self.live_display_keys.add(key)
+                with QSignalBlocker(self.additional_displays):
+                    item.setFlags(item.flags() & ~Qt.ItemIsUserCheckable)
+                self.display_requests.put(
+                    self.additional_profile(item.text(), key, self.camera.currentText())
+                )
+                self.wake.set()
         else:
             self.enabled_displays.discard(key)
 
@@ -388,14 +402,15 @@ class LinuxWindow(QWidget):
                 continue
             item = QListWidgetItem(self.display.itemText(index))
             item.setData(Qt.UserRole, key)
-            item.setCheckState(Qt.Checked if key in self.enabled_displays else Qt.Unchecked)
+            selected = key in (self.live_display_keys if self.monitoring else self.enabled_displays)
+            item.setCheckState(Qt.Checked if selected else Qt.Unchecked)
+            if self.monitoring and selected:
+                item.setFlags(item.flags() & ~Qt.ItemIsUserCheckable)
             self.additional_displays.addItem(item)
         self.additional_displays.blockSignals(blocked)
 
     def refresh_devices(self):
-        from collections import Counter
-
-        camera, target = self.camera.currentText(), self.display.currentData()
+        camera = self.camera.currentText()
         cameras = sorted(Path("/dev/v4l/by-id").glob("*")) or sorted(
             Path("/dev").glob("video[0-9]*")
         )
@@ -403,10 +418,13 @@ class LinuxWindow(QWidget):
         self.camera.addItems([str(path) for path in cameras])
         if camera:
             self.camera.setCurrentIndex(self.camera.findText(camera))
-        blocked = self.display.blockSignals(True)
-        self.display.clear()
-        for path in sorted(Path("/sys/class/backlight").glob("*")):
-            self.display.addItem(path.name, str(path))
+        self.refresh_display_list()
+
+    def refresh_display_list(self):
+        from collections import Counter
+
+        target = self.display.currentData()
+        rows = [(path.name, str(path)) for path in sorted(Path("/sys/class/backlight").glob("*"))]
         edids = []
         for path in sorted(Path("/sys/class/drm").glob("*/edid")):
             try:
@@ -416,13 +434,24 @@ class LinuxWindow(QWidget):
             if len(data) >= 128:
                 edids.append((path.parent.name, data[:128].hex()))
         counts = Counter(edid for _, edid in edids)
-        for name, edid in edids:
-            if counts[edid] == 1:
-                self.display.addItem(name + " (DDC/CI)", "edid:" + edid)
-        self.display.addItem("External monitor (manual EDID)", "ddc")
-        if target is not None:
-            self.select_display(target)
-        self.display.blockSignals(blocked)
+        rows.extend(
+            (name + " (DDC/CI)", "edid:" + edid) for name, edid in edids if counts[edid] == 1
+        )
+        rows.append(("External monitor (manual EDID)", "ddc"))
+        if target and target.startswith("edid:") and not any(key == target for _, key in rows):
+            rows.append(("Saved external display (disconnected)", target))
+        existing = [
+            (self.display.itemText(i), self.display.itemData(i))
+            for i in range(self.display.count())
+        ]
+        if rows == existing:
+            return
+        with QSignalBlocker(self.display):
+            self.display.clear()
+            for label, key in rows:
+                self.display.addItem(label, key)
+            if target is not None:
+                self.select_display(target)
         if hasattr(self, "active_profile"):
             self.switch_profile()
             self.update_display_choices()
@@ -456,6 +485,8 @@ class LinuxWindow(QWidget):
         self.stop_button.setEnabled(busy)
         if not busy:
             self.monitoring = False
+            self.display_timer.stop()
+            self.update_display_choices()
             self.paused.clear()
             self.pause_timer.stop()
             self.update_pause_controls()
@@ -659,6 +690,17 @@ class LinuxWindow(QWidget):
         if prompt.clickedButton() == check:
             self.launch(check=True, measure="setup")
 
+    def additional_profile(self, name, key, camera):
+        profile = self.display_profiles.get(key)
+        profile = profile if isinstance(profile, dict) else {}
+        floor, ceiling = profile.get("low"), profile.get("high")
+        if type(floor) is not int or type(ceiling) is not int or not 1 <= floor < ceiling <= 100:
+            floor, ceiling = 10, 80
+        preset = profile.get("curve")
+        if not isinstance(preset, str) or preset not in CURVES:
+            preset = "custom"
+        return name, key, floor, ceiling, preset, self.calibration_for(key, camera)
+
     def launch(self, check, write_check=False, measure=None):
         if self.worker and self.worker.is_alive():
             return
@@ -689,27 +731,8 @@ class LinuxWindow(QWidget):
                 key = self.display.itemData(index)
                 if key not in self.enabled_displays or key in ("ddc", self.active_profile):
                     continue
-                profile = self.display_profiles.get(key)
-                profile = profile if isinstance(profile, dict) else {}
-                floor, ceiling = profile.get("low"), profile.get("high")
-                if (
-                    type(floor) is not int
-                    or type(ceiling) is not int
-                    or not 1 <= floor < ceiling <= 100
-                ):
-                    floor, ceiling = 10, 80
-                preset = profile.get("curve")
-                if not isinstance(preset, str) or preset not in CURVES:
-                    preset = "custom"
                 additional.append(
-                    (
-                        self.display.itemText(index),
-                        key,
-                        floor,
-                        ceiling,
-                        preset,
-                        self.calibration_for(key, camera),
-                    )
+                    self.additional_profile(self.display.itemText(index), key, camera)
                 )
         selections = [("Primary display", selected_primary)] + [
             (name, key) for name, key, *_ in additional
@@ -720,6 +743,12 @@ class LinuxWindow(QWidget):
         self.stop_requested_at = None
         self.set_busy(True)
         self.monitoring = not check
+        self.display_requests = SimpleQueue()
+        self.live_display_keys = {key for _, key, *_ in additional}
+        if self.monitoring:
+            self.additional_displays.setEnabled(True)
+            self.display_timer.start()
+            self.update_display_choices()
         self.update_pause_controls()
         self.recheck.setEnabled(not check)
         self.diagnostics.clear()
@@ -831,16 +860,28 @@ class LinuxWindow(QWidget):
 
                         self.status.emit("\n".join(statuses.values()))
 
-                    endpoints = []
-                    for name, key, floor, ceiling, preset, calibration in additional:
-                        try:
-                            selected = (
-                                DdcDisplay(key[5:]) if key.startswith("edid:") else Backlight(key)
-                            )
-                        except (OSError, ValueError, RuntimeError) as error:
-                            report({"display_error": f"{name}: {error}"})
-                        else:
-                            endpoints.append((name, selected, floor, ceiling, preset, calibration))
+                    def endpoints_for(configs):
+                        for name, key, floor, ceiling, preset, calibration in configs:
+                            try:
+                                selected = (
+                                    DdcDisplay(key[5:])
+                                    if key.startswith("edid:")
+                                    else Backlight(key)
+                                )
+                            except (OSError, ValueError, RuntimeError) as error:
+                                report({"display_error": f"{name}: {error}"})
+                            else:
+                                yield name, selected, floor, ceiling, preset, calibration
+
+                    def new_displays():
+                        while not self.stop.is_set():
+                            try:
+                                config = self.display_requests.get_nowait()
+                            except Empty:
+                                break
+                            selections.append(config[:2])
+                            yield from endpoints_for((config,))
+
                     run_session(
                         camera,
                         device,
@@ -851,7 +892,8 @@ class LinuxWindow(QWidget):
                         low=low,
                         high=high,
                         curve=curve,
-                        additional=endpoints,
+                        additional=endpoints_for(additional),
+                        new_displays=new_displays,
                         light_range=light_range,
                         wake=self.wake,
                         diagnose=recheck_displays,
