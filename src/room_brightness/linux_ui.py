@@ -9,7 +9,8 @@ from subprocess import TimeoutExpired
 import time
 from threading import Event, Thread
 
-from PySide6.QtCore import QSignalBlocker, Qt, Signal
+from PySide6.QtCore import QSignalBlocker, QTimer, Qt, Signal
+from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -17,6 +18,8 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QLabel,
     QMessageBox,
+    QMenu,
+    QSystemTrayIcon,
     QLineEdit,
     QListWidget,
     QListWidgetItem,
@@ -84,6 +87,11 @@ class LinuxWindow(QWidget):
         self.stop = Event()
         self.wake = Event()
         self.keep = Event()
+        self.paused = Event()
+        self.monitoring = False
+        self.pause_timer = QTimer(self)
+        self.pause_timer.setSingleShot(True)
+        self.pause_timer.timeout.connect(self.resume_control)
         self.stop_requested_at = None
         self.worker = None
         config = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
@@ -157,6 +165,18 @@ class LinuxWindow(QWidget):
         self.write_check = QPushButton("Test brightness change and restore")
         self.recheck = QPushButton("Recheck displays")
         self.recheck.clicked.connect(self.request_display_check)
+        self.pause_button = QPushButton("Pause 15 min")
+        self.pause_button.clicked.connect(self.toggle_pause)
+        self.tray = QSystemTrayIcon(QIcon(str(Path(__file__).with_name("app.ico"))), self)
+        menu = QMenu(self)
+        menu.addAction("Show window", self.show_from_tray)
+        self.tray_pause = menu.addAction("Pause 15 min", self.toggle_pause)
+        menu.addAction("Hide window", self.hide)
+        menu.addAction("Quit", self.close)
+        self.tray.setContextMenu(menu)
+        self.tray.activated.connect(self.tray_activated)
+        if self.tray.isSystemTrayAvailable():
+            self.tray.show()
         self.start = QPushButton("Start")
         self.stop_button = QPushButton("Stop")
         self.details = QLabel(
@@ -208,7 +228,13 @@ class LinuxWindow(QWidget):
         feedback_scroll.setWidget(feedback)
         feedback_scroll.setMaximumHeight(145)
         layout.insertWidget(1, feedback_scroll)
-        for button in (self.start, self.stop_button, self.recheck, self.keep_trial):
+        for button in (
+            self.start,
+            self.stop_button,
+            self.recheck,
+            self.keep_trial,
+            self.pause_button,
+        ):
             footer.addWidget(button)
         self.check.clicked.connect(lambda: self.launch(check=True))
         self.write_check.clicked.connect(lambda: self.launch(check=True, write_check=True))
@@ -429,8 +455,50 @@ class LinuxWindow(QWidget):
             control.setEnabled(not busy)
         self.stop_button.setEnabled(busy)
         if not busy:
+            self.monitoring = False
+            self.paused.clear()
+            self.pause_timer.stop()
+            self.update_pause_controls()
             self.recheck.setEnabled(False)
             self.keep_trial.setEnabled(False)
+
+    def show_from_tray(self):
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def tray_activated(self, reason):
+        if reason == QSystemTrayIcon.Trigger:
+            self.show_from_tray()
+
+    def update_pause_controls(self):
+        text = "Resume" if self.paused.is_set() else "Pause 15 min"
+        self.pause_button.setText(text)
+        self.tray_pause.setText(text)
+        self.pause_button.setEnabled(self.monitoring)
+        self.tray_pause.setEnabled(self.monitoring)
+        state = "Paused" if self.paused.is_set() else "Running" if self.monitoring else "Idle"
+        self.tray.setToolTip(f"Auto Brightness | {state}")
+
+    def toggle_pause(self):
+        if not self.monitoring:
+            return
+        if self.paused.is_set():
+            self.resume_control()
+            return
+        self.paused.set()
+        self.wake.set()
+        self.pause_timer.start(15 * 60 * 1000)
+        self.details.setText("Automatic brightness paused for 15 minutes.")
+        self.update_pause_controls()
+
+    def resume_control(self):
+        self.pause_timer.stop()
+        self.paused.clear()
+        if self.monitoring:
+            self.wake.set()
+            self.details.setText("Resuming automatic brightness.")
+        self.update_pause_controls()
 
     def request_stop(self):
         if self.stop_requested_at is None:
@@ -651,6 +719,8 @@ class LinuxWindow(QWidget):
         self.keep.clear()
         self.stop_requested_at = None
         self.set_busy(True)
+        self.monitoring = not check
+        self.update_pause_controls()
         self.recheck.setEnabled(not check)
         self.diagnostics.clear()
         self.details.setText("Reading devices…")
@@ -725,6 +795,8 @@ class LinuxWindow(QWidget):
                         self.diagnostics_status.emit("\n".join(diagnostics))
 
                     def report(row):
+                        if self.paused.is_set():
+                            return
                         if "paused" in row:
                             statuses["primary"] = row["paused"]
                             self.status.emit("\n".join(statuses.values()))
@@ -783,6 +855,7 @@ class LinuxWindow(QWidget):
                         light_range=light_range,
                         wake=self.wake,
                         diagnose=recheck_displays,
+                        paused=self.paused.is_set,
                     )
                 if self.stop.is_set():
                     self.report_stop()

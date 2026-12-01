@@ -165,10 +165,10 @@ class DisplaySession:
         self.write_ms = round((time.monotonic() - started) * 1000)
         return self.last_write
 
-    def evaluate(self, reading, generation, stop):
+    def evaluate(self, reading, generation, cancelled):
         self.write_ms = None
         started = time.monotonic()
-        decision = self.session.evaluate(reading, generation, stop.is_set)
+        decision = self.session.evaluate(reading, generation, cancelled)
         return {
             **vars(decision),
             "decision_and_io_ms": round((time.monotonic() - started) * 1000),
@@ -199,7 +199,11 @@ def run_session(
     metrics=None,
     wake=None,
     diagnose=None,
+    paused=lambda: False,
 ):
+    def cancelled():
+        return stop.is_set() or paused()
+
     def wait(seconds):
         if wake is None:
             return stop.wait(seconds)
@@ -229,6 +233,10 @@ def run_session(
                 wake.clear()
                 if not stop.is_set() and diagnose is not None:
                     diagnose()
+            if paused():
+                if wait(1):
+                    break
+                continue
             primary_ready = True
             if waiting_for_display:
                 try:
@@ -255,6 +263,8 @@ def run_session(
                         raise RuntimeError("Camera identity changed. Select the camera again.")
                 camera_attempts += 1
                 first = capture(camera, stop.is_set)
+                if cancelled():
+                    continue
                 camera_attempts += 1
                 second = capture(camera, stop.is_set)
             except FileNotFoundError:
@@ -273,10 +283,12 @@ def run_session(
                 stable_count, stable_level = 0, None
                 report({"paused": "System resumed. Discarded the old camera readings."})
                 continue
+            if cancelled():
+                continue
             reading = average_pair(first, second)
             if primary_ready:
                 try:
-                    row = primary.evaluate(reading, generation, stop)
+                    row = primary.evaluate(reading, generation, cancelled)
                 except DisplayDisconnected:
                     if not watch:
                         raise
@@ -303,7 +315,7 @@ def run_session(
                 if stop.is_set():
                     break
                 try:
-                    result = endpoint.evaluate(reading, endpoint.session.generation(), stop)
+                    result = endpoint.evaluate(reading, endpoint.session.generation(), cancelled)
                 except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:
                     report({"display_error": f"{name}: {error}"})
                     secondary_settled = False
