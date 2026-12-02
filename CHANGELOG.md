@@ -1,4 +1,4 @@
-# 0.11.4
+# 0.11.5
 
 - Verify and launch the Windows installer in the background so the update dialog stays responsive.
 - Start installation outside the app directory and briefly retry temporary sharing violations while moving app folders.

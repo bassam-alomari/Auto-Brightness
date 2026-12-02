@@ -1,3 +1,3 @@
 """Privacy-conscious camera-based brightness control for Windows."""
 
-__version__ = "0.11.4"
+__version__ = "0.11.5"
