@@ -234,13 +234,13 @@ class ExplicitImageCurveTests(unittest.TestCase):
         for low in (0, 10, 25):
             for level in (0, 9, 12):
                 self.assertEqual(image_target(level, low, 100), low)
-            for level, target in [(15, 50), (20, 70), (25, 90), (27, 100), (255, 100)]:
-                self.assertEqual(image_target(level, low, 100), target)
+            for level, target in [(15, 12), (17.6, 20), (20, 70), (25, 90), (27, 100), (255, 100)]:
+                self.assertEqual(image_target(level, low, 100), max(low, target))
         self.assertEqual(image_target(27, 10, 80), 80)
 
     def test_production_mapping_ignores_fixed_exposure_score(self):
         c = AdaptiveController(low=0, high=100, mapping="image")
-        for level, target in [(9, 0), (15, 50), (20, 70), (25, 90), (27, 100), (12, 0)]:
+        for level, target in [(9, 0), (15, 12), (17.6, 20), (20, 70), (25, 90), (27, 100), (12, 0)]:
             current = c.expected if c.expected is not None else 0
             self.assertEqual(
                 c.update(dict(level=level, score=-3, confidence=1), current, 0), target

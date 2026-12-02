@@ -42,7 +42,7 @@ class ExperienceTests(unittest.TestCase):
         options["power_curves"]["battery"]["points"] = [[12, 0], [20, 40], [40, 100]]
         loaded = import_preferences(export_preferences(options), DEFAULTS)
         self.assertEqual(effective_curve(loaded, "battery")["points"][1], [20, 40])
-        self.assertEqual(effective_curve(loaded, "ac")["points"][1], [15, 50])
+        self.assertEqual(effective_curve(loaded, "ac")["points"][1], [15, 12])
         options["power_curves"]["battery"]["points"] = [[12, 100], [20, 0]]
         self.assertEqual(
             validate(options)["power_curves"]["battery"]["points"], DEFAULTS["custom_points"]

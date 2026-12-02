@@ -21,7 +21,7 @@ class ExtrasTests(unittest.TestCase):
         self.assertNotIn("startup", exported["settings"])
         self.assertNotIn("display_target", exported["settings"])
         exported["settings"]["custom_points"][1][1] = 55
-        self.assertEqual(settings["custom_points"][1][1], 50)
+        self.assertIn([15, 12], settings["custom_points"])
 
     def test_import_preserves_local_identity_and_validates_numeric_values(self):
         local = validate(dict(camera_id="local", startup=False, startup_defaults_revision=1))

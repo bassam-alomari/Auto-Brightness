@@ -381,7 +381,7 @@ class QtInterfaceTests(unittest.TestCase):
             patch("room_brightness.camera.sample") as sample,
         ):
             dialog = CurvePreview(self.window)
-            for reading, expected in ((15, 50), (20, 70), (25, 80), (27, 80)):
+            for reading, expected in ((15, 12), (20, 70), (25, 80), (27, 80)):
                 dialog.input.setValue(reading)
                 self.assertEqual(dialog.target_value, expected)
             write.assert_not_called()
@@ -1024,7 +1024,7 @@ class QtInterfaceTests(unittest.TestCase):
         with patch.object(self.engine, "refresh_power"):
             dialog.review()
         self.assertEqual(self.engine.preferences, before)
-        self.assertEqual(dialog.comparison.candidate["custom_points"][2], [20, 61])
+        self.assertIn([20, 61], dialog.comparison.candidate["custom_points"])
         dialog.comparison.save_comparison()
         self.assertIn([20, 61], self.engine.preferences["custom_points"])
         dialog.deleteLater()

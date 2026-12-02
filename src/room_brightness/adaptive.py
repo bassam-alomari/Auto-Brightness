@@ -5,6 +5,7 @@ from collections import deque
 import math
 import statistics
 from .quality import ExposureGate
+from .comfort import DEFAULT_POINTS
 
 
 def curve_target(shift, preferred, low, high, sensitivity=1.0):
@@ -23,7 +24,7 @@ def scene_target(score, low, high, sensitivity=1.0):
 
 
 CURVES = {
-    "custom": ("Your curve", "كيرفك", [(12, 0), (15, 50), (20, 70), (25, 90), (27, 100)]),
+    "custom": ("Your curve", "كيرفك", DEFAULT_POINTS),
     "linear": ("Linear", "خطي", [(12, 0), (40, 100)]),
     "smooth": ("Smooth", "ناعم", [(12, 0), (24, 50), (40, 100)]),
     "gentle": ("Gentle", "هادئ", [(12, 0), (21, 30), (28, 50), (45, 100)]),

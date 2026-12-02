@@ -5,8 +5,17 @@ import ctypes
 import json
 import math
 from pathlib import Path
+from .comfort import DEFAULT_POINTS
 from .i18n import LANGUAGES
 from .themes import THEME_NAMES
+
+LEGACY_DEFAULT_POINTS = [[12, 0], [15, 50], [20, 70], [25, 90], [27, 100]]
+
+
+def load_curve_points(points):
+    normalized = [list(point) for point in points]
+    return copy.deepcopy(DEFAULT_POINTS) if normalized == LEGACY_DEFAULT_POINTS else normalized
+
 
 DEFAULTS = {
     "exposure_guard": True,
@@ -16,7 +25,7 @@ DEFAULTS = {
     "cover_guard": True,
     "separate_power_curves": False,
     "power_curves": {
-        mode: {"curve": "custom", "points": [[12, 0], [15, 50], [20, 70], [25, 90], [27, 100]]}
+        mode: {"curve": "custom", "points": copy.deepcopy(DEFAULT_POINTS)}
         for mode in ("ac", "battery")
     },
     "resume_automatic": False,
@@ -42,7 +51,7 @@ DEFAULTS = {
     "stability_guard": True,
     "deadband": 3,
     "transition_speed": "balanced",
-    "custom_points": [[12, 0], [15, 50], [20, 70], [25, 90], [27, 100]],
+    "custom_points": copy.deepcopy(DEFAULT_POINTS),
     "power_profiles": False,
     "ac_limits": [10, 100],
     "battery_limits": [10, 80],
@@ -202,7 +211,7 @@ def validate(raw):
     if raw.get("transition_speed") in ("calm", "balanced", "fast"):
         result["transition_speed"] = raw["transition_speed"]
     if valid_points(raw.get("custom_points")):
-        result["custom_points"] = [list(point) for point in raw["custom_points"]]
+        result["custom_points"] = load_curve_points(raw["custom_points"])
     for key in ("ac_limits", "battery_limits"):
         limits = raw.get(key)
         if (
@@ -226,7 +235,7 @@ def validate(raw):
             ):
                 result["power_curves"][mode] = {
                     "curve": profile["curve"],
-                    "points": [list(point) for point in profile["points"]],
+                    "points": load_curve_points(profile["points"]),
                 }
     if isinstance(raw.get("brightness_curve"), str) and raw["brightness_curve"] in CURVES:
         result["brightness_curve"] = raw["brightness_curve"]

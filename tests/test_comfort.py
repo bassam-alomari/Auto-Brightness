@@ -47,10 +47,28 @@ class ComfortTests(unittest.TestCase):
         points = learned_points(DEFAULT_POINTS, 18, 60)
         self.assertIn([18, 60], points)
         self.assertTrue(valid_points(points))
-        self.assertEqual(DEFAULT_POINTS, [[12, 0], [15, 50], [20, 70], [25, 90], [27, 100]])
+        self.assertEqual(
+            DEFAULT_POINTS, [[12, 0], [15, 12], [18, 20], [20, 70], [25, 90], [27, 100]]
+        )
         for level, value in ((12, 30), (27, 80), (18, 95)):
             with self.assertRaises(ValueError):
                 learned_points(DEFAULT_POINTS, level, value)
+
+    def test_migrates_only_previous_default_curve(self):
+        old = [[12, 0], [15, 50], [20, 70], [25, 90], [27, 100]]
+        custom = [[12, 0], [15, 35], [27, 100]]
+        result = validate(
+            {
+                "custom_points": old,
+                "power_curves": {
+                    "ac": {"curve": "custom", "points": custom},
+                    "battery": {"curve": "custom", "points": old},
+                },
+            }
+        )
+        self.assertEqual(result["custom_points"], DEFAULT_POINTS)
+        self.assertEqual(result["power_curves"]["battery"]["points"], DEFAULT_POINTS)
+        self.assertEqual(result["power_curves"]["ac"]["points"], custom)
 
     def test_invalid_settings_fall_back_safely(self):
         result = validate(
