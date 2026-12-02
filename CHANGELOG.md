@@ -1,3 +1,9 @@
+# 0.11.4
+
+- Verify and launch the Windows installer in the background so the update dialog stays responsive.
+- Start installation outside the app directory and briefly retry temporary sharing violations while moving app folders.
+- Round each settings tab and separate adjacent tabs visually.
+
 # 0.11.3
 
 - Pause Linux automatic brightness for 15 minutes from the tray or window and resume with fresh measurements.
