@@ -458,12 +458,21 @@ class ReviewUiMixin:
         }
         tabs = QTabWidget()
         palette = self.engine.palette
+        glass = self.engine.theme == "glass"
+        fill = "rgba(10,35,60,45)" if glass else palette["card"]
+        ink = "#ffffff" if glass else palette["ink"]
+        border = "rgba(255,255,255,105)" if glass else "transparent"
+        hover = "rgba(255,255,255,60)" if glass else palette["line"]
+        selected = "rgba(90,170,255,85)" if glass else palette["accent"]
+        selected_border = "rgba(145,201,255,165)" if glass else "transparent"
         tabs.setStyleSheet(
             "QTabWidget::pane {border:0;background:transparent;}"
             "QTabBar {background:transparent;}"
-            f"QTabBar::tab {{background:{palette['card']};color:{palette['ink']};"
-            "border:1px solid transparent;border-radius:10px;margin:0 2px 3px;padding:7px 9px;}"
-            f"QTabBar::tab:selected {{background:{palette['accent']};color:white;}}"
+            f"QTabBar::tab {{background:{fill};color:{ink};border:1px solid {border};"
+            "border-radius:10px;margin:0 2px 3px;padding:7px 9px;}"
+            f"QTabBar::tab:hover {{background:{hover};}}"
+            f"QTabBar::tab:selected {{background:{selected};color:white;"
+            f"border-color:{selected_border};}}"
         )
         tabs.setUsesScrollButtons(True)
         pages = {key: Surface(self) for key in titles}
