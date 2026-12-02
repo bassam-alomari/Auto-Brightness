@@ -1,3 +1,8 @@
+# 0.11.6
+
+- Lower the default screen brightness target for dark camera readings and migrate the previous default curve. User-edited curves are preserved.
+- Match rounded settings tabs to the Liquid Glass theme.
+
 # 0.11.5
 
 - Verify and launch the Windows installer in the background so the update dialog stays responsive.
