@@ -457,8 +457,13 @@ class ReviewUiMixin:
             self.tr("Usage profiles", "ملفات الاستخدام"): "brightness",
         }
         tabs = QTabWidget()
+        palette = self.engine.palette
         tabs.setStyleSheet(
-            f"QTabWidget::pane {{border:0;background:transparent;}} QTabBar::tab {{background:{self.engine.palette['card']};color:{self.engine.palette['ink']};padding:8px 10px;}} QTabBar::tab:selected {{background:{self.engine.palette['accent']};color:white;}}"
+            "QTabWidget::pane {border:0;background:transparent;}"
+            "QTabBar {background:transparent;}"
+            f"QTabBar::tab {{background:{palette['card']};color:{palette['ink']};"
+            "border:1px solid transparent;border-radius:10px;margin:0 2px 3px;padding:7px 9px;}"
+            f"QTabBar::tab:selected {{background:{palette['accent']};color:white;}}"
         )
         tabs.setUsesScrollButtons(True)
         pages = {key: Surface(self) for key in titles}
