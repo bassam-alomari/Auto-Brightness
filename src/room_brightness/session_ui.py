@@ -1,7 +1,8 @@
 """User-controlled session features and update download/install interface."""
 
 import copy
-from PySide6.QtCore import QTimer, QTime, Qt
+from threading import Thread
+from PySide6.QtCore import QTimer, QTime, Qt, Signal
 from PySide6.QtWidgets import (
     QPlainTextEdit,
     QTimeEdit,
@@ -45,6 +46,8 @@ def accessible_widgets(widget):
 
 
 class SessionDialog(ToolDialog):
+    installer_finished = Signal(bool)
+
     def __init__(self, window):
         super().__init__(window, ("Session and updates", "الجلسة والتحديثات"))
         from .qt_ui import ToggleSwitch
@@ -52,6 +55,8 @@ class SessionDialog(ToolDialog):
 
         self.resize(640, 820)
         self.client = self.engine.update_client
+        self.installing = False
+        self.installer_finished.connect(self.finish_install)
         self.text("Installed version: " + __version__, "الإصدار الحالي: " + __version__)
         self.flags = {}
         for key, en, ar in [
@@ -107,7 +112,7 @@ class SessionDialog(ToolDialog):
         self.install_button = self.button(
             "Install and restart", "تثبيت وإعادة التشغيل", self.install
         )
-        self.button("Close", "إغلاق", self.reject)
+        self.close_button = self.button("Close", "إغلاق", self.reject)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.refresh)
         self.timer.start(400)
@@ -198,20 +203,30 @@ class SessionDialog(ToolDialog):
             notes = release.get("notes", "")
             if self.notes.toPlainText() != notes:
                 self.notes.setPlainText(notes)
+        if self.installing:
+            message = self.window.tr(
+                "Verifying and opening the installer…", "جارٍ التحقق من المثبّت وفتحه…"
+            )
         self.message.setText(message)
         self.notes.setVisible(bool(release))
         self.progress.setVisible(self.client.state in ("downloading", "ready"))
         self.progress.setValue(self.client.progress)
-        self.check_button.setEnabled(not self.client.busy)
-        self.download_button.setEnabled(
-            not self.client.busy and bool(release and release.get("asset"))
-        )
+        available = not self.installing and not self.client.busy
+        self.close_button.setEnabled(not self.installing)
+        self.check_button.setEnabled(available)
+        self.download_button.setEnabled(available and bool(release and release.get("asset")))
         self.cancel_button.setEnabled(self.client.state == "downloading")
         self.install_button.setEnabled(
-            not self.client.busy and self.client.state == "ready" and not self.engine.busy
+            available and self.client.state == "ready" and not self.engine.busy
         )
 
+    def reject(self):
+        if not self.installing:
+            super().reject()
+
     def install(self):
+        if self.installing:
+            return
         if (
             self.engine.busy
             or self.engine.running
@@ -225,9 +240,22 @@ class SessionDialog(ToolDialog):
                 )
             )
             return
-        try:
-            self.client.launch()
-        except (OSError, ValueError):
+        self.installing = True
+        self.refresh()
+
+        def launch():
+            try:
+                self.client.launch()
+            except (OSError, ValueError):
+                self.installer_finished.emit(False)
+            else:
+                self.installer_finished.emit(True)
+
+        Thread(target=launch, daemon=True).start()
+
+    def finish_install(self, launched):
+        self.installing = False
+        if not launched:
             self.client.state = "download_error"
             self.refresh()
             return

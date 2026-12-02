@@ -723,6 +723,42 @@ class QtInterfaceTests(unittest.TestCase):
         dialog.reject()
         dialog.deleteLater()
 
+    def test_installer_launch_does_not_block_the_update_dialog(self):
+        from threading import Event
+
+        from PySide6.QtTest import QTest
+        from room_brightness.session_ui import SessionDialog
+
+        entered, release = Event(), Event()
+
+        def blocked_launch():
+            entered.set()
+            release.wait(2)
+            raise OSError("Cannot open installer")
+
+        dialog = SessionDialog(self.window)
+        dialog.show()
+        dialog.client.state = "ready"
+        try:
+            with patch.object(dialog.client, "launch", side_effect=blocked_launch):
+                dialog.install()
+                self.assertTrue(entered.wait(1))
+                self.assertTrue(dialog.installing)
+                self.assertFalse(dialog.close_button.isEnabled())
+                dialog.reject()
+                self.assertTrue(dialog.isVisible())
+                release.set()
+                for _ in range(50):
+                    if not dialog.installing:
+                        break
+                    QTest.qWait(20)
+                self.assertEqual(dialog.client.state, "download_error")
+                self.assertTrue(dialog.close_button.isEnabled())
+        finally:
+            release.set()
+            dialog.reject()
+            dialog.deleteLater()
+
     def test_restoration_failure_does_not_enter_automatic_device_retry(self):
         self.engine.run_requested = True
         self.engine.running = True

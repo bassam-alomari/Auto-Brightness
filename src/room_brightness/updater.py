@@ -248,8 +248,10 @@ class UpdateClient:
 
         if self.busy or not self.path or not self.release or not self.release.get("asset"):
             raise ValueError("Download a verified installer first.")
-        verify_file(self.path, self.release["asset"])
+        path = self.path.resolve()
+        verify_file(path, dict(self.release["asset"]))
         return subprocess.Popen(
-            [str(self.path), "--wait-pid", str(os.getpid()), "--restart"],
+            [str(path), "--wait-pid", str(os.getpid()), "--restart"],
+            cwd=path.parent,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )

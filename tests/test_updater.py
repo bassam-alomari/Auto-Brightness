@@ -111,6 +111,7 @@ class UpdateTests(unittest.TestCase):
                 client.launch()
                 self.assertIn("--wait-pid", launch.call_args.args[0])
                 self.assertIn("--restart", launch.call_args.args[0])
+                self.assertEqual(launch.call_args.kwargs["cwd"], client.path.resolve().parent)
                 client.path.write_bytes(b"tampered")
                 with self.assertRaises(ValueError):
                     client.launch()

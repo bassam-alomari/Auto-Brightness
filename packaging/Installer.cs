@@ -16,6 +16,7 @@ class Installer {
   if(MessageBox.Show("Install Auto Brightness 0.11.3 for your Windows account?\n\nPersonal settings and curves are preserved.\n\n"+root,"Auto Brightness Setup",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK)return;
   string staging=Path.Combine(Path.GetTempPath(),"AutoBrightness-"+Guid.NewGuid().ToString("N"));
   try {
+   Environment.CurrentDirectory=Path.GetTempPath();
    if(waitPid>0){try{using(Process previous=Process.GetProcessById(waitPid)){if(!previous.WaitForExit(120000))throw new Exception("The app is still running. Close it and try again.");}}catch(ArgumentException){}}
    Directory.CreateDirectory(staging);
    string zip=Path.Combine(staging,"payload.zip");

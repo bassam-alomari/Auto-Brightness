@@ -24,6 +24,16 @@ namespace AutoBrightness {
     return InstallLocked(source,root,register);
    }
   }
+  static void MoveForInstall(string source,string target){
+   for(int attempt=0;;attempt++){
+    try{Directory.Move(source,target);return;}
+    catch(IOException error){
+     int code=error.HResult;
+     if(attempt>=8 || (code!=unchecked((int)0x80070020) && code!=unchecked((int)0x80070021)))throw;
+     System.Threading.Thread.Sleep(250);
+    }
+   }
+  }
   static bool InstallLocked(string source,string root,Action register){
    root=Path.GetFullPath(root);source=Path.GetFullPath(source);
    if(root.Equals(source,StringComparison.OrdinalIgnoreCase)||root.StartsWith(source+Path.DirectorySeparatorChar,StringComparison.OrdinalIgnoreCase))throw new IOException("Overlapping source and target.");
@@ -42,10 +52,10 @@ namespace AutoBrightness {
     File.WriteAllText(Path.Combine(ready,".autobrightness-install"),"Auto Brightness");
     if(Directory.Exists(root)){
      Recognized(root);
-     if(Directory.Exists(previous)){Recognized(previous);Directory.Move(previous,older);olderMoved=true;}
-     Directory.Move(root,previous);moved=true;
+     if(Directory.Exists(previous)){Recognized(previous);MoveForInstall(previous,older);olderMoved=true;}
+     MoveForInstall(root,previous);moved=true;
     }
-    Directory.Move(ready,root);replaced=true;
+    MoveForInstall(ready,root);replaced=true;
     if(register!=null)register();
     if(olderMoved){try{Directory.Delete(older,true);}catch(IOException){}catch(UnauthorizedAccessException){}}
     return moved;
