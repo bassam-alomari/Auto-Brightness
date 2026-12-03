@@ -2,8 +2,8 @@
 
 import copy
 import math
-from PySide6.QtCore import QEasingCurve, QRectF, Qt, QTimer, QVariantAnimation
-from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen
+from PySide6.QtCore import QEasingCurve, QPoint, QRectF, Qt, QTimer, QVariantAnimation
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QPushButton, QLabel, QTabBar, QTabWidget, QVBoxLayout, QWidget
 from .tuning_ui import ToolDialog, CompareDialog
 from .comfort_ui import CurveEditor
@@ -61,6 +61,47 @@ class GlassTabBar(QTabBar):
             self.motion.start()
         self.update()
 
+    def paint_refraction(self, painter, lens):
+        root = self.window()
+        frame = getattr(root, "glass_frame", None)
+        if frame is None or frame.isNull():
+            return
+        offset = self.mapTo(root, QPoint())
+        bounds = lens.translated(offset.x(), offset.y())
+        scale_x = frame.width() / max(1, root.width())
+        scale_y = frame.height() / max(1, root.height())
+        sample = QRectF(
+            bounds.x() * scale_x,
+            bounds.y() * scale_y,
+            bounds.width() * scale_x,
+            bounds.height() * scale_y,
+        )
+        if not QRectF(frame.rect()).contains(sample):
+            return
+
+        outline = QPainterPath()
+        radius = lens.height() / 2
+        outline.addRoundedRect(lens, radius, radius)
+        inset = lens.adjusted(3, 3, -3, -3)
+        inner = QPainterPath()
+        inner.addRoundedRect(inset, inset.height() / 2, inset.height() / 2)
+        painter.save()
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        painter.setClipPath(outline)
+        painter.setOpacity(0.48)
+        painter.drawImage(lens, frame, sample)
+        painter.setClipPath(outline.subtracted(inner))
+        # Magnify a tighter source region only along the curved perimeter.
+        magnified = sample.adjusted(
+            sample.width() * 0.10,
+            sample.height() * 0.17,
+            -sample.width() * 0.10,
+            -sample.height() * 0.17,
+        )
+        painter.setOpacity(0.88)
+        painter.drawImage(lens, frame, magnified)
+        painter.restore()
+
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -81,16 +122,22 @@ class GlassTabBar(QTabBar):
             lens = self.selection_rect(selected)
             radius = lens.height() / 2
             reflection = QLinearGradient(lens.topLeft(), lens.bottomLeft())
-            reflection.setColorAt(0, QColor(255, 255, 255, 225))
-            reflection.setColorAt(0.16, QColor(222, 228, 238, 136))
-            reflection.setColorAt(0.52, QColor(93, 98, 108, 90))
-            reflection.setColorAt(0.81, QColor(19, 21, 26, 145))
-            reflection.setColorAt(1, QColor(235, 240, 249, 190))
+            reflection.setColorAt(0, QColor(255, 255, 255, 155))
+            reflection.setColorAt(0.16, QColor(222, 228, 238, 80))
+            reflection.setColorAt(0.52, QColor(21, 24, 31, 45))
+            reflection.setColorAt(0.81, QColor(15, 18, 24, 83))
+            reflection.setColorAt(1, QColor(235, 240, 249, 124))
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(0, 0, 0, 54))
             painter.drawRoundedRect(lens.translated(0, 2), radius, radius)
+            self.paint_refraction(painter, lens)
+            rim = QLinearGradient(lens.topLeft(), lens.bottomRight())
+            rim.setColorAt(0, QColor(255, 251, 237, 230))
+            rim.setColorAt(0.40, QColor(246, 249, 255, 110))
+            rim.setColorAt(0.75, QColor(194, 224, 241, 108))
+            rim.setColorAt(1, QColor(240, 250, 255, 197))
             painter.setBrush(reflection)
-            painter.setPen(QPen(QColor(247, 250, 255, 205), 1.2))
+            painter.setPen(QPen(rim, 1.1))
             painter.drawRoundedRect(lens, radius, radius)
             highlight = QRectF(lens).adjusted(3, 2, -3, -lens.height() * 0.61)
             painter.setPen(Qt.PenStyle.NoPen)
