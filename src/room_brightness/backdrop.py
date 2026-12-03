@@ -43,13 +43,13 @@ def apply_backdrop(hwnd, enabled):
         setter = user.SetWindowCompositionAttribute
         setter.argtypes = [ct.c_void_p, ct.POINTER(CompositionData)]
         setter.restype = ct.c_int
-        accent = Accent(3 if enabled else 0, 0, 0, 0)
+        accent = Accent(4 if enabled else 0, 0, 0x0C1E140A if enabled else 0, 0)
         data = CompositionData(19, ct.cast(ct.pointer(accent), ct.c_void_p), ct.sizeof(accent))
         if setter(ct.c_void_p(hwnd), ct.byref(data)):
             return enabled
         if enabled:
-            accent.state = 4
-            accent.color = 0x101E140A
+            accent.state = 3
+            accent.color = 0
             return bool(setter(ct.c_void_p(hwnd), ct.byref(data)))
         return False
     except (AttributeError, OSError):

@@ -323,14 +323,18 @@ class RoundedCombo(QComboBox):
         popup = self.view().window()
         owner = getattr(self.window(), "engine", None)
         glass = owner is not None and owner.theme == "glass"
+        if glass:
+            popup.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
+            popup.setWindowFlag(Qt.WindowType.NoDropShadowWindowHint, True)
         popup.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, glass)
         self.view().viewport().setAutoFillBackground(not glass)
+        if glass:
+            self.view().viewport().setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
         self.view().setFrameShape(QFrame.Shape.NoFrame)
         if isinstance(popup, QFrame):
             popup.setFrameShape(QFrame.Shape.NoFrame)
         if glass:
             popup.setObjectName("glassComboPopup")
-            popup.setWindowFlag(Qt.WindowType.NoDropShadowWindowHint, True)
             self.view().setStyleSheet("background: transparent; border: none;")
         else:
             popup.setObjectName("")
@@ -344,7 +348,7 @@ class RoundedCombo(QComboBox):
             from .backdrop import apply_backdrop
 
             blurred = apply_backdrop(int(popup.winId()), True)
-            alpha = 54 if blurred else 182
+            alpha = 22 if blurred else 95
             popup.setStyleSheet(
                 f"#glassComboPopup {{background: rgba(9,28,46,{alpha});"
                 "border: 1px solid rgba(166,221,255,118); border-radius:22px;}"
@@ -410,9 +414,9 @@ class Surface(QWidget):
         glass = self.window.engine.theme == "glass"
         if glass:
             wash = QLinearGradient(0, 0, self.width(), self.height())
-            wash.setColorAt(0, QColor(61, 133, 177, self.window.glass_alpha(13, 60)))
-            wash.setColorAt(0.48, QColor(16, 54, 91, self.window.glass_alpha(12, 70)))
-            wash.setColorAt(1, QColor(34, 102, 147, self.window.glass_alpha(12, 58)))
+            wash.setColorAt(0, QColor(61, 133, 177, self.window.glass_alpha(7, 44)))
+            wash.setColorAt(0.48, QColor(16, 54, 91, self.window.glass_alpha(8, 48)))
+            wash.setColorAt(1, QColor(34, 102, 147, self.window.glass_alpha(7, 42)))
             painter.fillPath(path, wash)
             rim = QLinearGradient(0, 0, self.width(), self.height())
             rim.setColorAt(0, QColor(219, 246, 255, 176))
@@ -1410,30 +1414,10 @@ class Window(
 
     def paint_glass_backdrop(self, painter, outline):
         width, height = self.width(), self.height()
-        backdrop = QLinearGradient(0, height, width, 0)
-        backdrop.setColorAt(0, QColor(6, 27, 50, self.glass_alpha(32, 108)))
-        backdrop.setColorAt(0.54, QColor(7, 39, 74, self.glass_alpha(26, 98)))
-        backdrop.setColorAt(1, QColor(4, 23, 48, self.glass_alpha(35, 115)))
-        painter.fillPath(outline, backdrop)
-
-        painter.save()
-        painter.setClipPath(outline)
-        for offset, strength in ((0.0, 1.0), (0.38, 0.62), (0.77, 0.78)):
-            ribbon = QPainterPath()
-            ribbon.moveTo(-0.12 * width, (0.86 + offset) * height)
-            ribbon.cubicTo(
-                0.36 * width,
-                (1.03 + offset) * height,
-                0.59 * width,
-                (0.08 + offset) * height,
-                1.07 * width,
-                (offset - 0.14) * height,
-            )
-            for layer in range(18, 0, -1):
-                spread = layer / 18
-                color = QColor(66, 187, 255, max(1, round((4 - 3 * spread) * strength)))
-                painter.strokePath(ribbon, QPen(color, max(1, height * 0.19 * spread)))
-        painter.restore()
+        # Leave the background to the compositor. A light tint keeps the
+        # window interactive and gives the transparency slider a useful range.
+        tint = self.glass_alpha(6, 60) if self.backdrop_available else self.glass_alpha(35, 105)
+        painter.fillPath(outline, QColor(7, 26, 46, tint))
 
         rim = QLinearGradient(0, 0, width, height)
         rim.setColorAt(0, QColor(193, 243, 255, 216))
@@ -1446,6 +1430,14 @@ class Window(
     def repaint_surfaces(self):
         for surface in self.findChildren(Surface):
             surface.update()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if self.engine.theme == "glass":
+            from .backdrop import apply_backdrop
+
+            self.backdrop_available = apply_backdrop(int(self.winId()), True)
+            self.update()
 
     def resizeEvent(self, event):
         if hasattr(self, "panels"):
