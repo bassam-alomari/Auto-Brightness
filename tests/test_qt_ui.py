@@ -222,8 +222,113 @@ class QtInterfaceTests(unittest.TestCase):
     def test_dropdown_popup_has_rounded_mask(self):
         self.window.cameras.showPopup()
         self.qt.processEvents()
-        self.assertFalse(self.window.cameras.view().window().mask().isEmpty())
+        self.assertFalse(self.window.cameras.popup.mask().isEmpty())
         self.window.cameras.hidePopup()
+
+    def test_appearance_popup_stays_readable_and_bounded(self):
+        from PySide6.QtCore import QEvent, QPoint, Qt
+        from PySide6.QtGui import QKeyEvent
+        from room_brightness.qt_ui import RoundedCombo
+
+        self.window.resize(self.window.minimumSize())
+        self.window.page = "settings"
+        for theme, tint in (("glass", 0), ("glass", 100), ("dark", 50)):
+            self.engine.preferences["glass_tint"] = tint
+            self.window.change_theme(theme)
+            self.window.build()
+            self.window.settings_tabs.setCurrentIndex(self.window.tab_keys.index("appearance"))
+            self.qt.processEvents()
+            appearance = self.window.settings_tabs.currentWidget()
+            combo = next(
+                field
+                for field in appearance.findChildren(RoundedCombo)
+                if any(field.itemText(i) == "OLED black" for i in range(field.count()))
+            )
+            self.window.main_scroll.ensureWidgetVisible(combo, 0, 0)
+            self.qt.processEvents()
+            initial = combo.currentIndex()
+            combo.showPopup()
+            self.qt.processEvents()
+            popup = combo.popup
+            view = combo.popup_list
+            self.assertTrue(popup.isVisible())
+            self.assertTrue(
+                combo.window()
+                .rect()
+                .translated(combo.window().mapToGlobal(QPoint()))
+                .contains(popup.geometry())
+            )
+            self.assertTrue(combo.screen().availableGeometry().contains(popup.geometry()))
+            if theme == "glass":
+                self.assertIn("#292a2e", popup.styleSheet())
+                self.assertFalse(popup.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground))
+            self.assertGreater(view.verticalScrollBar().maximum(), 0)
+            view.setFocus()
+            for key in (Qt.Key.Key_End, Qt.Key.Key_Escape):
+                self.qt.sendEvent(
+                    view,
+                    QKeyEvent(QEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier),
+                )
+                if key == Qt.Key.Key_End:
+                    self.assertEqual(view.currentIndex().row(), combo.count() - 1)
+            self.assertFalse(popup.isVisible())
+            self.assertEqual(combo.currentIndex(), initial)
+
+    def test_popup_mouse_and_keyboard_commit_once_and_movement_dismisses(self):
+        from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+        from PySide6.QtGui import QKeyEvent, QMouseEvent
+        from room_brightness.qt_ui import RoundedCombo
+
+        self.window.page = "settings"
+        self.window.change_theme("glass")
+        self.window.settings_tabs.setCurrentIndex(self.window.tab_keys.index("appearance"))
+        self.qt.processEvents()
+        combos = self.window.settings_tabs.currentWidget().findChildren(RoundedCombo)
+        language, appearance = combos[:2]
+        self.window.main_scroll.ensureWidgetVisible(language, 0, 0)
+        language.showPopup()
+        self.assertTrue(language.popup.isVisible())
+        self.window.move(self.window.pos() + QPoint(5, 5))
+        self.assertIsNone(language.popup)
+
+        self.window.main_scroll.ensureWidgetVisible(appearance, 0, 0)
+        with patch.object(self.window, "change_theme") as apply:
+            appearance.showPopup()
+            view = appearance.popup_list
+            for key in (Qt.Key.Key_End, Qt.Key.Key_Return):
+                self.qt.sendEvent(
+                    view, QKeyEvent(QEvent.Type.KeyPress, key, Qt.KeyboardModifier.NoModifier)
+                )
+            self.assertEqual(appearance.currentText(), "OLED black")
+            apply.assert_called_once()
+            self.assertIsNone(appearance.popup)
+            apply.reset_mock()
+
+            appearance.showPopup()
+            view = appearance.popup_list
+            first = appearance.model().index(0, 0)
+            view.scrollTo(first)
+            self.qt.processEvents()
+            local = view.visualRect(first).center()
+            global_pos = view.viewport().mapToGlobal(local)
+            for kind, buttons in (
+                (QEvent.Type.MouseButtonPress, Qt.MouseButton.LeftButton),
+                (QEvent.Type.MouseButtonRelease, Qt.MouseButton.NoButton),
+            ):
+                self.qt.sendEvent(
+                    view.viewport(),
+                    QMouseEvent(
+                        kind,
+                        QPointF(local),
+                        QPointF(global_pos),
+                        Qt.MouseButton.LeftButton,
+                        buttons,
+                        Qt.KeyboardModifier.NoModifier,
+                    ),
+                )
+            self.assertEqual(appearance.currentIndex(), 0)
+            apply.assert_called_once()
+            self.assertIsNone(appearance.popup)
 
     def test_integrated_maximize_and_restore(self):
         self.window.toggle_maximize()

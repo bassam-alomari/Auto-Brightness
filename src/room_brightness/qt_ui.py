@@ -7,7 +7,17 @@ import sys
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QEventLoop, QPoint, QRectF, Qt, QTimer, QVariantAnimation
+from PySide6.QtCore import (
+    QEvent,
+    QEventLoop,
+    QPoint,
+    QPointF,
+    QRect,
+    QRectF,
+    Qt,
+    QTimer,
+    QVariantAnimation,
+)
 from PySide6.QtGui import (
     QColor,
     QImage,
@@ -21,6 +31,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QApplication,
+    QAbstractItemView,
     QCheckBox,
     QComboBox,
     QTabWidget,
@@ -28,6 +39,7 @@ from PySide6.QtWidgets import (
     QBoxLayout,
     QFrame,
     QLabel,
+    QListView,
     QMenu,
     QMessageBox,
     QPushButton,
@@ -282,68 +294,6 @@ class GlassSlider(QSlider):
             painter.drawRoundedRect(knob.adjusted(-2, -2, 2, 2), radius + 2, radius + 2)
 
 
-class GlassPopupBackground(QWidget):
-    def __init__(self, popup, owner, radius):
-        super().__init__(popup)
-        self.owner = owner
-        self.radius = radius
-        self.frame = QImage()
-        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
-        self.timer = QTimer(self)
-        self.timer.setInterval(90)
-        self.timer.timeout.connect(self.refresh)
-
-    def refresh(self):
-        popup = self.parentWidget()
-        if not popup.isVisible():
-            self.stop()
-            return
-        self.setGeometry(popup.rect())
-        self.frame = (
-            sample_desktop(int(popup.winId()))
-            if QApplication.platformName() == "windows"
-            else QImage()
-        )
-        if self.frame.isNull():
-            root = self.owner.window()
-            source = getattr(root, "glass_frame", QImage())
-            if not source.isNull():
-                offset = root.mapFromGlobal(popup.mapToGlobal(QPoint()))
-                sx = source.width() / max(1, root.width())
-                sy = source.height() / max(1, root.height())
-                area = QRectF(
-                    offset.x() * sx, offset.y() * sy, popup.width() * sx, popup.height() * sy
-                )
-                self.frame = source.copy(area.toAlignedRect().intersected(source.rect()))
-        self.update()
-
-    def start(self):
-        self.show()
-        self.lower()
-        self.refresh()
-        self.timer.start()
-
-    def stop(self):
-        self.timer.stop()
-        self.frame = QImage()
-        self.hide()
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHints(
-            QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform
-        )
-        path = QPainterPath()
-        path.addRoundedRect(
-            QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), self.radius, self.radius
-        )
-        painter.setClipPath(path)
-        if not self.frame.isNull():
-            painter.drawImage(QRectF(self.rect()), self.frame)
-        painter.fillPath(path, QColor(24, 25, 29, 117))
-        painter.strokePath(path, QPen(QColor(241, 246, 251, 150), 1))
-
-
 class GlassMenu(QMenu):
     def __init__(self, parent):
         super().__init__(parent)
@@ -366,20 +316,45 @@ class RoundedItemDelegate(QStyledItemDelegate):
     def paint(self, painter, option, index):
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        selected = bool(option.state & QStyle.StateFlag.State_Selected)
-        rect = QRectF(option.rect).adjusted(4, 2, -4, -2)
-        if selected:
+        active = bool(option.state & QStyle.StateFlag.State_Selected)
+        hovered = bool(option.state & QStyle.StateFlag.State_MouseOver)
+        committed = index.row() == self.parent().currentIndex()
+        rect = QRectF(option.rect).adjusted(3, 1, -3, -1)
+        owner = getattr(self.parent().window(), "engine", None)
+        glass = owner is not None and owner.theme == "glass"
+        if active or hovered or committed:
             painter.setPen(Qt.PenStyle.NoPen)
-            owner = getattr(self.parent().window(), "engine", None)
-            painter.setBrush(
-                QColor(239, 244, 250, 56)
-                if owner is not None and owner.theme == "glass"
-                else option.palette.highlight()
+            if glass:
+                fill = QColor("#515258" if active else "#3b3c41")
+            else:
+                fill = option.palette.highlight().color()
+                if not active:
+                    fill.setAlpha(100)
+            painter.setBrush(fill)
+            painter.drawRoundedRect(rect, 7, 7)
+        if active:
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(
+                QPen(QColor("#d1d2d6") if glass else option.palette.highlightedText().color(), 1)
             )
-            painter.drawRoundedRect(rect, 16, 16)
+            painter.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), 7, 7)
         painter.setPen(
-            option.palette.highlightedText().color() if selected else option.palette.text().color()
+            option.palette.highlightedText().color() if active else option.palette.text().color()
         )
+        if committed:
+            dot_x = (
+                rect.left() + 8
+                if option.direction == Qt.LayoutDirection.RightToLeft
+                else rect.right() - 8
+            )
+            painter.setBrush(painter.pen().color())
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.drawEllipse(QPointF(dot_x, rect.center().y()), 2, 2)
+            painter.setPen(
+                option.palette.highlightedText().color()
+                if active
+                else option.palette.text().color()
+            )
         painter.drawText(
             rect.adjusted(12, 0, -12, 0),
             Qt.AlignmentFlag.AlignVCenter
@@ -434,45 +409,143 @@ class RoundedCombo(QComboBox):
 
     def __init__(self):
         super().__init__()
-        self.setItemDelegate(RoundedItemDelegate(self))
+        self.popup = None
+        self.popup_list = None
+        self.popup_anchors = []
+        self.view().setMouseTracking(True)
+
+    def popup_rect(self):
+        area = self.window().rect().translated(self.window().mapToGlobal(QPoint()))
+        area = area.intersected(self.screen().availableGeometry()).adjusted(5, 5, -5, -5)
+        if area.isEmpty():
+            return QRect()
+        origin = self.mapToGlobal(QPoint())
+        below = origin.y() + self.height() + 3
+        above = origin.y() - 3
+        down_room = area.bottom() - below + 1
+        up_room = above - area.top()
+        rows = 40 * self.count()
+        wanted = rows + 10
+        down = wanted <= down_room or down_room >= up_room
+        height = min(wanted, down_room if down else up_room)
+        if height < 18:
+            return QRect()
+        font = self.fontMetrics()
+        widest = max(font.horizontalAdvance(self.itemText(row)) for row in range(self.count()))
+        width = min(max(self.width(), widest + 44), area.width())
+        x = origin.x() + self.width() - width if self.isRightToLeft() else origin.x()
+        x = max(area.left(), min(x, area.right() - width + 1))
+        y = below if down else above - height
+        return QRect(x, y, width, height)
 
     def showPopup(self):
-        popup = self.view().window()
+        if not self.count():
+            return
+        geometry = self.popup_rect()
+        if geometry.isEmpty():
+            return
         owner = getattr(self.window(), "engine", None)
         glass = owner is not None and owner.theme == "glass"
-        if glass:
-            popup.setWindowFlag(Qt.WindowType.FramelessWindowHint, True)
-            popup.setWindowFlag(Qt.WindowType.NoDropShadowWindowHint, True)
-        popup.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, glass)
-        self.view().viewport().setAutoFillBackground(not glass)
-        if glass:
-            self.view().viewport().setAttribute(Qt.WidgetAttribute.WA_StyledBackground, False)
-        self.view().setFrameShape(QFrame.Shape.NoFrame)
-        if isinstance(popup, QFrame):
-            popup.setFrameShape(QFrame.Shape.NoFrame)
-        if glass:
-            popup.setObjectName("glassComboPopup")
-            popup.setStyleSheet(
-                "#glassComboPopup, #glassComboPopup QAbstractItemView, "
-                "#glassComboPopup QWidget#qt_scrollarea_viewport {background:transparent;border:none;}"
-            )
-        else:
-            popup.setObjectName("")
-            popup.setStyleSheet("")
-        super().showPopup()
-        popup = self.view().window()
+        palette = owner.palette if owner is not None else {}
+        fill = "#292a2e" if glass else palette.get("card", self.palette().base().color().name())
+        ink = "#f5f5f7" if glass else palette.get("ink", self.palette().text().color().name())
+        line = "#55565c" if glass else palette.get("line", self.palette().mid().color().name())
+        if self.popup is not None:
+            self.popup.close()
+        popup = QFrame(self, Qt.WindowType.Popup | Qt.WindowType.FramelessWindowHint)
+        popup.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        self.popup = popup
+        popup.setObjectName("boundedComboPopup")
+        popup.setStyleSheet(
+            f"#boundedComboPopup {{background:{fill};border:1px solid {line};border-radius:10px;}}"
+            f"#boundedComboPopup QListView {{background:{fill};color:{ink};"
+            f"selection-color:{ink};border:0;outline:0;}}"
+            "#boundedComboPopup QScrollBar:vertical {width:10px;}"
+            "#boundedComboPopup QScrollBar::handle:vertical {background:#777980;min-height:24px;}"
+        )
+        layout = QVBoxLayout(popup)
+        layout.setContentsMargins(5, 5, 5, 5)
+        view = QListView(popup)
+        self.popup_list = view
+        view.setModel(self.model())
+        view.setRootIndex(self.rootModelIndex())
+        view.setModelColumn(self.modelColumn())
+        view.setFont(self.font())
+        view.setLayoutDirection(self.layoutDirection())
+        view.setAccessibleName(self.accessibleName() or self.currentText())
+        view.setMouseTracking(True)
+        view.setItemDelegate(RoundedItemDelegate(self))
+        view.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        view.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        view.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+        view.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+        view.clicked.connect(self.commit_popup_index)
+        view.installEventFilter(self)
+        layout.addWidget(view)
+
+        popup.setGeometry(geometry)
         path = QPainterPath()
-        path.addRoundedRect(QRectF(popup.rect()), 22, 22)
+        path.addRoundedRect(QRectF(popup.rect()), 10, 10)
         popup.setMask(QRegion(path.toFillPolygon().toPolygon()))
-        if glass:
-            if not hasattr(popup, "glass_background"):
-                popup.glass_background = GlassPopupBackground(popup, self, 22)
-            popup.glass_background.start()
+        popup.installEventFilter(self)
+        popup.show()
+        view.setFocus(Qt.FocusReason.PopupFocusReason)
+        current = self.model().index(self.currentIndex(), self.modelColumn(), self.rootModelIndex())
+        view.setCurrentIndex(current)
+        view.scrollTo(current, QAbstractItemView.ScrollHint.EnsureVisible)
+        anchor = self
+        while anchor is not None and popup.isVisible():
+            anchor.installEventFilter(self)
+            self.popup_anchors.append(anchor)
+            if anchor.isWindow():
+                break
+            anchor = anchor.parentWidget()
+
+    def commit_popup_index(self, index):
+        if not index.isValid() or not index.flags() & Qt.ItemFlag.ItemIsEnabled:
+            return
+        self.hidePopup()
+        self.setFocus(Qt.FocusReason.PopupFocusReason)
+        self.setCurrentIndex(index.row())
+        self.activated.emit(index.row())
+
+    def clear_popup_anchors(self):
+        for anchor in self.popup_anchors:
+            anchor.removeEventFilter(self)
+        self.popup_anchors.clear()
+
+    def eventFilter(self, watched, event):
+        if watched is self.popup and event.type() == QEvent.Type.MouseButtonPress:
+            if not watched.rect().contains(event.position().toPoint()):
+                watched.setAttribute(Qt.WidgetAttribute.WA_NoMouseReplay)
+                self.hidePopup()
+                return True
+        if watched is self.popup and event.type() == QEvent.Type.Hide:
+            popup = self.popup
+            popup.setAttribute(Qt.WidgetAttribute.WA_NoMouseReplay)
+            self.popup = self.popup_list = None
+            self.clear_popup_anchors()
+            popup.deleteLater()
+        elif watched is self.popup_list and event.type() == QEvent.Type.KeyPress:
+            if event.key() == Qt.Key.Key_Escape:
+                self.hidePopup()
+                self.setFocus(Qt.FocusReason.PopupFocusReason)
+                return True
+            if event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter):
+                self.commit_popup_index(watched.currentIndex())
+                return True
+        elif watched in self.popup_anchors and event.type() in (
+            QEvent.Type.Move,
+            QEvent.Type.Resize,
+            QEvent.Type.Hide,
+        ):
+            self.hidePopup()
+        return super().eventFilter(watched, event)
 
     def hidePopup(self):
-        popup = self.view().window()
-        if hasattr(popup, "glass_background"):
-            popup.glass_background.stop()
+        self.clear_popup_anchors()
+        if self.popup is not None:
+            self.popup.close()
         super().hidePopup()
 
 
