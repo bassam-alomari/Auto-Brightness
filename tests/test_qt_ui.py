@@ -196,6 +196,29 @@ class QtInterfaceTests(unittest.TestCase):
         bar.motion.setCurrentTime(bar.motion.duration())
         self.assertEqual(bar.selection_rect(screens), bar.pill(screens))
 
+    def test_dashboard_separates_devices_and_keeps_last_camera_action_scrollable(self):
+        from PySide6.QtWidgets import QPushButton
+
+        self.window.resize(self.window.minimumSize())
+        self.qt.processEvents()
+        tabs = self.window.device_tabs
+        self.assertIs(self.window.displays_combo.parentWidget(), tabs.widget(0))
+        self.assertIs(self.window.cameras.parentWidget(), tabs.widget(1))
+        with patch.object(self.engine, "check_now", create=True) as check:
+            tabs.setCurrentIndex(1)
+            self.qt.processEvents()
+            check.assert_not_called()
+        self.assertTrue(self.window.start_button.isVisible())
+        self.assertTrue(self.window.check_button.isVisible())
+        self.assertEqual(self.window.metric_label.text(), "—")
+        buttons = tabs.widget(1).findChildren(QPushButton)
+        last = buttons[-1]
+        scroll = self.window.main_scroll
+        scroll.verticalScrollBar().setValue(scroll.verticalScrollBar().maximum())
+        self.qt.processEvents()
+        bounds = scroll.viewport().rect()
+        self.assertTrue(bounds.contains(last.mapTo(scroll.viewport(), last.rect().center())))
+
     def test_dropdown_popup_has_rounded_mask(self):
         self.window.cameras.showPopup()
         self.qt.processEvents()

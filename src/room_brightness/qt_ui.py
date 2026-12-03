@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
     QComboBox,
+    QTabWidget,
     QHBoxLayout,
     QBoxLayout,
     QFrame,
@@ -52,7 +53,7 @@ from .easy_ui import EasyMixin
 from .tuning_ui import TuningMixin
 from .session_ui import SessionMixin, accessible_widgets
 from .experience_ui import ExperienceMixin
-from .review_ui import ReviewUiMixin, HelpDialog
+from .review_ui import ReviewUiMixin, HelpDialog, GlassTabBar
 from .camera import sample
 from . import __version__
 from .i18n import LANGUAGES, literal
@@ -528,22 +529,11 @@ class Surface(QWidget):
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         bounds = QRectF(2, 3, self.width() - 4, self.height() - 6)
         path = QPainterPath()
-        path.addRoundedRect(bounds, 30, 30)
+        path.addRoundedRect(bounds, 16, 16)
         glass = self.window.engine.theme == "glass"
         if glass:
-            wash = QLinearGradient(0, 0, self.width(), self.height())
-            wash.setColorAt(0, QColor(250, 252, 255, self.window.glass_alpha(14, 46)))
-            wash.setColorAt(0.48, QColor(27, 28, 32, self.window.glass_alpha(7, 40)))
-            wash.setColorAt(1, QColor(228, 233, 242, self.window.glass_alpha(8, 29)))
-            painter.fillPath(path, wash)
-            rim = QLinearGradient(0, 0, self.width(), self.height())
-            rim.setColorAt(0, QColor(250, 252, 255, 174))
-            rim.setColorAt(0.45, QColor(235, 240, 247, 60))
-            rim.setColorAt(0.78, QColor(18, 19, 22, 58))
-            rim.setColorAt(1, QColor(235, 239, 247, 113))
-            painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QPen(rim, 1.3))
-            painter.drawPath(path)
+            painter.fillPath(path, QColor(29, 30, 33, 221))
+            painter.strokePath(path, QPen(QColor(255, 255, 255, 29), 1))
         else:
             palette = self.window.engine.palette
             painter.fillPath(path, QColor(palette["card"]))
@@ -711,14 +701,9 @@ class Window(
         glass = e.theme == "glass"
         dark_theme = e.theme == "dark" or e.palette.get("dark", False)
         ink = "#ffffff" if glass else e.palette["ink"]
-        muted = "#deedfc" if glass else e.palette["muted"]
-        fill = (
-            "qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 rgba(250,252,255,67),"
-            "stop:0.38 rgba(236,239,244,25),stop:0.76 rgba(23,24,27,28),stop:1 rgba(241,244,249,54))"
-            if glass
-            else e.palette["tint"]
-        )
-        border = "rgba(239,244,250,137)" if glass else e.palette["line"]
+        muted = "#d0d1d4" if glass else e.palette["muted"]
+        fill = "rgba(255,255,255,17)" if glass else e.palette["tint"]
+        border = "rgba(255,255,255,37)" if glass else e.palette["line"]
         popup_bg = "rgba(26,27,31,75)" if glass else e.palette["card"]
         popup_ink = "#f5f5f7" if glass else e.palette["ink"]
         popup_selection = "rgba(242,245,250,51)" if glass else e.palette["tint"]
@@ -728,9 +713,9 @@ class Window(
         self.setStyleSheet(f"""
             QWidget {{ font-family: 'Segoe UI'; font-size: 14px; color: {ink}; background: transparent; }}
             QLabel#heading {{ font-size: 20px; font-weight: 600; }}
-            QLabel#metric {{ font-size: 82px; font-weight: 600; }}
+            QLabel#metric {{ font-size: 64px; font-weight: 600; }}
             QLabel#muted {{ color: {muted}; }}
-            QPushButton, QComboBox, QSpinBox, QLineEdit#settingsSearch {{ background: {fill}; border: 1px solid {border}; border-radius: 18px; padding: 10px 16px; min-height: 22px; }}
+            QPushButton, QComboBox, QSpinBox, QLineEdit#settingsSearch {{ background: {fill}; border: 1px solid {border}; border-radius: 11px; padding: 7px 12px; min-height: 20px; }}
             QComboBox {{ padding-left: 16px; padding-right: 42px; }}
             QComboBox::drop-down {{ subcontrol-origin: padding; subcontrol-position: top right; width: 30px; border: none; background: transparent; }}
             QComboBox::down-arrow {{ image: url("{down}"); width: 14px; height: 12px; }}
@@ -739,9 +724,12 @@ class Window(
             QSpinBox::down-button {{ subcontrol-origin: padding; subcontrol-position: bottom right; width: 30px; border: none; background: transparent; }}
             QSpinBox::up-arrow {{ image: url("{up}"); width: 12px; height: 10px; }}
             QSpinBox::down-arrow {{ image: url("{down}"); width: 12px; height: 10px; }}
+            QPushButton#quiet {{ background:transparent; border-color:transparent; padding:4px 8px; }}
+            QPushButton#quiet:hover, QPushButton:pressed {{ background:rgba(130,130,130,45); }}
+            QPushButton:focus, QComboBox:focus {{ border-color: {"#b8b8bb" if glass else e.palette["accent"]}; }}
             QPushButton:hover {{ background: {"rgba(255,255,255,60)" if glass else e.palette["line"]}; }}
             QPushButton#primary {{ background: {"rgba(246,248,252,54)" if glass else e.palette["accent"]}; color: white; border-color: {border}; }}
-            QPushButton:disabled {{ color: {"#abc8df" if glass else e.palette["muted"]}; }}
+            QPushButton:disabled {{ color: {"#a8a8ad" if glass else e.palette["muted"]}; }}
             QComboBox QAbstractItemView {{ background: {popup_bg}; color: {popup_ink}; selection-background-color: {popup_selection}; selection-color: {popup_ink}; border: {"none" if glass else "1px solid " + border}; padding: 8px; border-radius: 22px; outline: 0; }}
             QMenu {{ background: {popup_bg}; color: {popup_ink}; border-radius: 14px; padding: 8px; }}
             QMenu::item {{ padding: 10px 18px; margin: 2px 4px; border-radius: 9px; border: none; }}
@@ -788,10 +776,12 @@ class Window(
         titles.addWidget(self.label(e.t("simple_subtitle")))
         row.addLayout(titles, 1)
         self.language_button = self.button("language", self.language_menu)
-        row.addWidget(self.language_button)
-        row.addWidget(
-            self.button("home" if self.page == "settings" else "settings", self.toggle_page)
+        navigation = self.button(
+            "home" if self.page == "settings" else "settings", self.toggle_page
         )
+        for button in (self.language_button, navigation):
+            button.setObjectName("quiet")
+            row.addWidget(button)
         controls = QHBoxLayout()
         for text, tip, action in [
             ("−", self.tr("Minimize", "تصغير"), self.showMinimized),
@@ -819,9 +809,10 @@ class Window(
         content.setAutoFillBackground(False)
         self.content_layout = QVBoxLayout(content)
         self.content_layout.setContentsMargins(
-            12 if e.language == "ar" else 0, 0, 0 if e.language == "ar" else 12, 0
+            8 if e.language == "ar" else 0, 0, 0 if e.language == "ar" else 8, 10
         )
-        self.content_layout.setSpacing(20)
+        self.content_layout.setSpacing(12)
+
         panels = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         self.panels = panels
         panels.setDirection(
@@ -829,7 +820,7 @@ class Window(
             if self.width() < 900
             else QBoxLayout.Direction.LeftToRight
         )
-        panels.setSpacing(20)
+        panels.setSpacing(12)
         self.content_layout.addLayout(panels)
         if self.page == "home":
             self.home(panels)
@@ -843,16 +834,23 @@ class Window(
             )
         self.content_layout.addWidget(about)
         self.content_layout.addStretch()
+        self.main_scroll = scroll
         scroll.setWidget(content)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.verticalScrollBar().valueChanged.connect(self.repaint_surfaces)
         outer.addWidget(scroll, 1)
         status_card = Surface(self)
-        self.status_title = self.label("", True)
+        status_card.layout_box.setContentsMargins(14, 10, 14, 10)
+        status_card.layout_box.setSpacing(2)
+        self.status_title = self.label("")
+        self.status_title.setStyleSheet("font-weight: 600;")
         self.status_text = self.label("")
         self.reason_text = self.label("")
-        status_card.layout_box.addWidget(self.reason_text)
+        self.status_text.setObjectName("muted")
+        self.reason_text.setObjectName("muted")
         status_card.layout_box.addWidget(self.status_title)
         status_card.layout_box.addWidget(self.status_text)
+        status_card.layout_box.addWidget(self.reason_text)
         outer.addWidget(status_card)
         self.signature = (e.language, e.theme, self.page)
         self.update_values()
@@ -866,7 +864,7 @@ class Window(
         left, right = self.card(panels), self.card(panels)
         left.addWidget(self.label(e.t("automatic"), True))
         self.mode_label = self.label("")
-        left.addWidget(self.mode_label)
+        left.addWidget(self.mode_label, 0, Qt.AlignmentFlag.AlignLeading)
         self.trial_label = self.label("")
         left.addWidget(self.trial_label)
         self.trial_keep = QPushButton(self.tr("Keep trial settings", "الاحتفاظ بإعدادات التجربة"))
@@ -879,15 +877,17 @@ class Window(
         left.addWidget(self.review_alert)
         help_button = QPushButton(self.tr("Control status and help", "حالة التحكم والمساعدة"))
         help_button.clicked.connect(lambda: self.open_review(HelpDialog))
+        help_button.setObjectName("quiet")
         left.addWidget(help_button)
         self.decision_label = self.label("")
         left.addWidget(self.decision_label)
         session_button = QPushButton(self.tr("Session and updates", "الجلسة والتحديثات"))
         self.session_home_button = session_button
         session_button.clicked.connect(self.session_dialog)
+        session_button.setObjectName("quiet")
         left.addWidget(session_button)
         left.addWidget(self.label(e.t("screen_level")))
-        self.metric_label = QLabel("—%")
+        self.metric_label = QLabel("—")
         self.metric_label.setObjectName("metric")
         self.metric_label.setAlignment(
             Qt.AlignmentFlag.AlignVCenter
@@ -945,14 +945,37 @@ class Window(
         left.addWidget(self.save_manual_button)
         left.addWidget(self.label(e.t("manual_tip")))
         left.addStretch()
-        right.addWidget(self.label(self.tr("Display", "الشاشة"), True))
+        self.device_tabs = QTabWidget()
+        self.device_tabs.setTabBar(GlassTabBar(e, self.device_tabs))
+        self.device_tabs.setStyleSheet(
+            "QTabWidget::pane {border:0;background:transparent;}"
+            "QTabBar::tab {margin:0 2px 3px;padding:7px 12px;border:1px solid transparent;}"
+        )
+        self.device_tabs.tabBar().setExpanding(False)
+        for title in (self.tr("Screens", "الشاشات"), self.tr("Camera", "الكاميرا")):
+            page = QWidget()
+            layout = QVBoxLayout(page)
+            layout.setContentsMargins(0, 8, 0, 0)
+            layout.setSpacing(8)
+            self.device_tabs.addTab(page, title)
+        screens = self.device_tabs.widget(0).layout()
+        camera = self.device_tabs.widget(1).layout()
+        self.device_tabs.setCurrentIndex(getattr(self, "device_tab_index", 0))
+        self.device_tabs.currentChanged.connect(self.update_device_tab)
+        self.update_device_tab(self.device_tabs.currentIndex())
+        right.addWidget(self.device_tabs)
+        self.camera_required = self.label("")
+        self.camera_required.setObjectName("muted")
+        self.camera_required.setWordWrap(True)
+        left.insertWidget(2, self.camera_required)
+        screens.addWidget(self.label(self.tr("Display", "الشاشة"), True))
         self.displays_combo = RoundedCombo()
         self.displays_combo.currentIndexChanged.connect(self.choose_display)
-        right.addWidget(self.displays_combo)
+        screens.addWidget(self.displays_combo)
         self.displays_refresh = QPushButton(self.tr("Refresh displays", "تحديث الشاشات"))
         self.displays_refresh.clicked.connect(e.refresh_displays)
-        right.addWidget(self.displays_refresh)
-        right.addWidget(
+        screens.addWidget(self.displays_refresh)
+        screens.addWidget(
             self.label(
                 self.tr(
                     "External displays require DDC/CI support. Each display keeps its own settings.",
@@ -960,21 +983,23 @@ class Window(
                 )
             )
         )
-        right.addWidget(self.label(e.t("camera"), True))
+        screens.addStretch()
+        camera.addWidget(self.label(e.t("camera"), True))
         self.cameras = RoundedCombo()
+        self.cameras.setPlaceholderText(self.tr("Choose a camera", "اختر كاميرا"))
         self.cameras.currentIndexChanged.connect(self.choose_camera)
-        right.addWidget(self.cameras)
+        camera.addWidget(self.cameras)
         self.refresh_button = self.button("refresh", e.refresh_cameras)
-        right.addWidget(self.refresh_button)
-        right.addWidget(self.label(e.t("live_meter"), True))
+        camera.addWidget(self.refresh_button)
+        camera.addWidget(self.label(e.t("live_meter"), True))
         self.reading = self.label("—")
-        right.addWidget(self.reading)
+        camera.addWidget(self.reading)
         self.exposure = self.label("")
         self.exposure.setObjectName("muted")
-        right.addWidget(self.exposure)
+        camera.addWidget(self.exposure)
         self.check_button = QPushButton(self.tr("Check now", "افحص هسا"))
         self.check_button.clicked.connect(self.check_now)
-        right.addWidget(self.check_button)
+        camera.addWidget(self.check_button)
         preview = ToggleSwitch(
             self.tr(
                 "Show latest camera frame (memory only)", "عرض آخر صورة للكاميرا (بالذاكرة فقط)"
@@ -982,11 +1007,11 @@ class Window(
         )
         preview.setChecked(e.preview_enabled)
         preview.toggled.connect(self.toggle_preview)
-        right.addWidget(preview)
+        camera.addWidget(preview)
         self.preview = QLabel()
         self.preview.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview.setVisible(e.preview_enabled)
-        right.addWidget(self.preview)
+        camera.addWidget(self.preview)
         note = self.label(
             self.tr(
                 "Image luminance is not room illuminance. Stability means repeatable readings, not accuracy.",
@@ -994,19 +1019,29 @@ class Window(
             )
         )
         note.setObjectName("muted")
-        right.addWidget(note)
-        right.addWidget(self.label(e.t("privacy_help")))
-        right.addWidget(self.label(self.tr("Last minute", "آخر دقيقة"), True))
+        camera.addWidget(note)
+        camera.addWidget(self.label(e.t("privacy_help")))
+        camera.addWidget(self.label(self.tr("Last minute", "آخر دقيقة"), True))
         self.history_chart = History(self)
-        right.addWidget(self.history_chart)
+        camera.addWidget(self.history_chart)
         self.diagnostics_label = self.label("")
-        right.addWidget(self.diagnostics_label)
+        camera.addWidget(self.diagnostics_label)
         learn = QPushButton(
             self.tr("Save this brightness for this light", "حفظ هذا السطوع للإضاءة الحالية")
         )
         learn.clicked.connect(self.learn_preference)
-        right.addWidget(learn)
-        right.addStretch()
+        camera.addWidget(learn)
+        camera.addStretch()
+
+    def update_device_tab(self, index):
+        self.device_tab_index = index
+        for page_index in range(self.device_tabs.count()):
+            page = self.device_tabs.widget(page_index)
+            page.setSizePolicy(
+                QSizePolicy.Policy.Preferred,
+                QSizePolicy.Policy.Preferred if index == page_index else QSizePolicy.Policy.Ignored,
+            )
+        self.device_tabs.updateGeometry()
 
     def settings(self, panels):
         e = self.engine
@@ -1289,7 +1324,10 @@ class Window(
         e = self.engine
         self.status_title.setText(e.status_title.get())
         self.status_text.setText(e.status.get())
-        self.reason_text.setText(self.brightness_reason())
+        reason = self.brightness_reason()
+        self.reason_text.setText(reason)
+        self.reason_text.setVisible(bool(reason) and (e.busy or e.running or bool(e.pause_reasons)))
+        self.status_text.setVisible(bool(e.status.get()))
         if self.page == "home":
             trial = e.trial_original is not None
             for widget in (self.trial_label, self.trial_keep, self.trial_revert):
@@ -1319,19 +1357,28 @@ class Window(
                 else self.tr("Session and updates", "الجلسة والتحديثات")
             )
             self.save_manual_button.setVisible(e.manual_offer_available())
-            self.metric_label.setText(e.display_value.get() + "%")
+            value = e.display_value.get()
+            self.metric_label.setText(f"{value}%" if str(value).isdigit() else "—")
+            self.decision_label.setVisible(bool(decision))
+            self.camera_required.setText(
+                self.tr(
+                    "Choose a camera in the Camera tab to start.",
+                    "اختر كاميرا من تبويب الكاميرا للتشغيل.",
+                )
+            )
+            self.camera_required.setVisible(not bool(e.selected_device()))
             mode = (
                 self.tr("AUTOMATIC ON", "التلقائي شغّال")
                 if e.running
                 else self.tr("CHECKING / WORKING", "جاري الفحص")
                 if e.busy
-                else self.tr("AUTOMATIC OFF — press Start", "التلقائي متوقف — اضغط تشغيل")
+                else self.tr("Automatic off", "التلقائي متوقف")
             )
             self.mode_label.setText(mode)
             self.mode_label.setStyleSheet(
-                "padding: 8px; border-radius: 12px; background: "
-                + ("#164c3c" if e.running else "#5d4122")
-                + "; color: white;"
+                "padding: 4px 9px; border-radius: 9px; font-weight: 600; background: "
+                + ("rgba(71,147,114,90)" if e.running else "rgba(125,125,125,42)")
+                + ";"
             )
             self.check_button.setText(
                 self.tr("Check now", "افحص هسا")
