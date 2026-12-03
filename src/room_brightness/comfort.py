@@ -1,6 +1,7 @@
 """Pure, testable stability rules and editable monotonic camera curves."""
 
 import math
+import os
 
 DEFAULT_POINTS = [[12, 0], [15, 12], [18, 20], [20, 70], [25, 90], [27, 100]]
 
@@ -23,7 +24,7 @@ def valid_points(points):
     )
 
 
-def target(level, low, high, points):
+def python_target(level, low, high, points):
     if level <= points[0][0]:
         return low
     if level >= points[-1][0]:
@@ -35,6 +36,16 @@ def target(level, low, high, points):
             t = (level - x0) / (x1 - x0)
             return max(low, min(high, round(y0 + (y1 - y0) * t * t * (3 - 2 * t))))
     return high
+
+
+if os.environ.get("AUTO_BRIGHTNESS_RUST_CURVE") == "1":
+    from _autobrightness_rust import target as _rust_target
+
+    def target(level, low, high, points):
+        return _rust_target(level, low, high, [tuple(point) for point in points])
+
+else:
+    target = python_target
 
 
 class Stability:

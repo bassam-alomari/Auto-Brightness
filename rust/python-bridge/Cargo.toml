@@ -1,0 +1,13 @@
+[package]
+name = "autobrightness-python-bridge"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "_autobrightness_rust"
+crate-type = ["cdylib"]
+
+[dependencies]
+autobrightness-core = { path = "../brightness-core" }
+pyo3 = { version = "0.22.6", features = ["extension-module"] }
