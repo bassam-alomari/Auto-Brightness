@@ -160,25 +160,27 @@ class AdaptiveController:
                     self.stability.pending, self.stability.count = None, 0
                 return current
             self.reason = "image_curve"
-            wanted = image_target(
-                level, self.low, self.high, self.image_curve, self.image_light_range
-            )
-            if self.options is not None:
-                from .comfort import Stability, target
-
-                if self.image_curve == "custom":
-                    wanted = target(level, self.low, self.high, self.options["custom_points"])
-                if self.stability is None:
-                    self.stability = Stability()
-                wanted = self.stability.decide(
-                    measurement,
-                    wanted,
-                    current,
-                    self.options["stability_guard"],
-                    self.options["deadband"],
-                    (self.low, self.high),
+            if self.options is None:
+                return image_target(
+                    level, self.low, self.high, self.image_curve, self.image_light_range
                 )
-                self.reason = self.stability.reason or "image_curve"
+            from .comfort import Stability
+
+            if self.stability is None:
+                self.stability = Stability()
+            limits = (self.low, self.high)
+            guard = self.options["stability_guard"]
+            deadband = self.options["deadband"]
+            if self.image_curve == "custom":
+                wanted = self.stability.decide_curve(
+                    measurement, current, limits, self.options["custom_points"], guard, deadband
+                )
+            else:
+                wanted = image_target(level, *limits, self.image_curve, self.image_light_range)
+                wanted = self.stability.decide(
+                    measurement, wanted, current, guard, deadband, limits
+                )
+            self.reason = self.stability.reason or "image_curve"
             return wanted
         score = measurement["score"]
         if not math.isfinite(score) or measurement["confidence"] + 1e-6 < 0.25:

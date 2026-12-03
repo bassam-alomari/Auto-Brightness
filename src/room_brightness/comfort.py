@@ -39,12 +39,14 @@ def python_target(level, low, high, points):
 
 
 if os.environ.get("AUTO_BRIGHTNESS_RUST_CURVE") == "1":
+    from _autobrightness_rust import decide_curve as _rust_decide_curve
     from _autobrightness_rust import target as _rust_target
 
     def target(level, low, high, points):
         return _rust_target(level, low, high, [tuple(point) for point in points])
 
 else:
+    _rust_decide_curve = None
     target = python_target
 
 
@@ -83,6 +85,22 @@ class Stability:
                 return current
         self.pending, self.count = None, 0
         return wanted
+
+    def decide_curve(self, reading, current, limits, points, enabled, deadband):
+        level = reading["level"]
+        if _rust_decide_curve is None:
+            wanted = python_target(level, *limits, points)
+            return self.decide(reading, wanted, current, enabled, deadband, limits)
+        pair = reading.get("pair_levels") or []
+        difference = abs(pair[0] - pair[1]) if len(pair) == 2 else None
+        value, self.pending, self.count, self.reason = _rust_decide_curve(
+            level,
+            limits,
+            [tuple(point) for point in points],
+            (current, reading.get("confidence", 0), difference, enabled, deadband),
+            (self.pending, self.count),
+        )
+        return value
 
 
 def learned_points(points, level, brightness):

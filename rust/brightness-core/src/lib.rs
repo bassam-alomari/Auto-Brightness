@@ -63,6 +63,67 @@ impl<'a> Curve<'a> {
     }
 }
 
+/// Pending large change retained between consecutive camera readings.
+#[derive(Default)]
+pub struct Stability {
+    pub pending: Option<u8>,
+    pub count: u32,
+}
+
+pub struct GuardInput {
+    pub current: u8,
+    pub confidence: f64,
+    pub pair_difference: Option<f64>,
+    pub enabled: bool,
+    pub deadband: u8,
+    pub limits: (u8, u8),
+}
+
+impl Stability {
+    pub fn decide(&mut self, wanted: u8, reading: GuardInput) -> (u8, &'static str) {
+        if !reading.enabled {
+            return (wanted, "");
+        }
+        let difference = wanted.abs_diff(reading.current);
+        let reason = if reading.confidence < 0.35 {
+            "uncertain"
+        } else if reading
+            .pair_difference
+            .is_some_and(|difference| difference > 6.0)
+        {
+            "transient"
+        } else if difference < reading.deadband
+            && wanted != reading.limits.0
+            && wanted != reading.limits.1
+        {
+            "deadband"
+        } else {
+            if difference >= 15 {
+                let repeats = self
+                    .pending
+                    .is_some_and(|pending| pending.abs_diff(wanted) <= 8);
+                self.count = if repeats {
+                    self.count.saturating_add(1)
+                } else {
+                    1
+                };
+                self.pending = Some(wanted);
+                if self.count < 2 {
+                    return (reading.current, "confirming_change");
+                }
+            }
+            ""
+        };
+        self.pending = None;
+        self.count = 0;
+        if reason.is_empty() {
+            (wanted, reason)
+        } else {
+            (reading.current, reason)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
