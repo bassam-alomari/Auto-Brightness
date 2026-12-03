@@ -416,11 +416,20 @@ class PerformanceDialog(ToolDialog):
     def refresh(self):
         row = self.engine.performance.snapshot()
         memory = "—" if row["memory"] is None else f"{row['memory']:.1f}"
+        timings = {
+            stage: "—" if value is None else f"{value:.2f}"
+            for stage, value in row["timing_ms"].items()
+        }
         self.values.setText(
             self.window.tr(
                 "App CPU: {cpu}%\nApp memory: {memory} MiB\nCompleted captures: {captures}\nCamera active: {camera_seconds}s\nCamera CPU total: {camera_cpu}s\nSession: {uptime}s",
                 "معالج التطبيق: {cpu}%\nذاكرة التطبيق: {memory} MiB\nالقراءات المكتملة: {captures}\nوقت تشغيل الكاميرا: {camera_seconds} ثانية\nوقت معالج الكاميرا: {camera_cpu} ثانية\nالجلسة: {uptime} ثانية",
             ).format(memory=memory, **{k: v for k, v in row.items() if k != "memory"})
+            + "\n\n"
+            + self.window.tr(
+                "Recent median time (ms)\nCamera request: {camera}\nDisplay read: {display_read}\nDecision: {decision}\nBrightness transition, including pacing: {display_ramp}",
+                "الزمن الوسيط للعمليات الأخيرة (مللي ثانية)\nطلب الكاميرا: {camera}\nقراءة سطوع الشاشة: {display_read}\nقرار السطوع: {decision}\nانتقال السطوع مع مهلة التدرّج: {display_ramp}",
+            ).format(**timings)
         )
 
 

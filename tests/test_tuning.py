@@ -74,6 +74,26 @@ class TuningTests(unittest.TestCase):
         self.assertTrue(loaded["spatial_protection"])
         self.assertEqual(app_names(["x.exe"] * 31), [])
 
+    def test_performance_reports_separate_recent_stage_medians(self):
+        from unittest.mock import patch
+
+        stats = Performance()
+        with patch(
+            "room_brightness.tuning.time.perf_counter", side_effect=[0, 0.010, 1, 1.030, 2, 2.002]
+        ):
+            self.assertEqual(stats.measure("camera", lambda: "reading"), "reading")
+            stats.measure("camera", lambda: None)
+            stats.measure("decision", lambda: None)
+        self.assertEqual(
+            stats.timing_summary(),
+            {
+                "camera": 20.0,
+                "display_read": None,
+                "decision": 2.0,
+                "display_ramp": None,
+            },
+        )
+
     def test_performance_counters_bounded_and_invalid_values_ignored(self):
         stats = Performance()
         stats.capture(dict(camera_seconds=3, camera_cpu=0.4))

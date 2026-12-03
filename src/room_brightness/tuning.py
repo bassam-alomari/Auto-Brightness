@@ -5,6 +5,8 @@ import re
 import time
 import os
 from collections import deque
+from statistics import median
+from threading import Lock
 
 
 def app_names(value):
@@ -159,6 +161,27 @@ class Performance:
         self.samples = deque(maxlen=120)
         self.camera_seconds = self.camera_cpu = 0.0
         self.captures = 0
+        self._timings = {
+            stage: deque(maxlen=60)
+            for stage in ("camera", "display_read", "decision", "display_ramp")
+        }
+        self._timing_lock = Lock()
+
+    def measure(self, stage, operation, *args, **kwargs):
+        started = time.perf_counter()
+        try:
+            return operation(*args, **kwargs)
+        finally:
+            elapsed = (time.perf_counter() - started) * 1000
+            with self._timing_lock:
+                self._timings[stage].append(elapsed)
+
+    def timing_summary(self):
+        with self._timing_lock:
+            samples = {stage: tuple(values) for stage, values in self._timings.items()}
+        return {
+            stage: round(median(values), 2) if values else None for stage, values in samples.items()
+        }
 
     def capture(self, reading):
         for key, attr in (("camera_seconds", "camera_seconds"), ("camera_cpu", "camera_cpu")):
@@ -178,6 +201,7 @@ class Performance:
             camera_cpu=round(self.camera_cpu, 2),
             captures=self.captures,
             uptime=round(now - self.started),
+            timing_ms=self.timing_summary(),
         )
         self.samples.append(row)
         return row

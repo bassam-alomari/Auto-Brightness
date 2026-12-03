@@ -765,7 +765,14 @@ class App:
         device = self.selected_device()
 
         def update():
-            reading = sample(
+            def execute(stage, operation, *args, **kwargs):
+                if hasattr(self, "performance"):
+                    return self.performance.measure(stage, operation, *args, **kwargs)
+                return operation(*args, **kwargs)
+
+            reading = execute(
+                "camera",
+                sample,
                 device["index"],
                 self.cancel,
                 preview=self.preview_enabled,
@@ -784,15 +791,17 @@ class App:
                 from .metering import average_pair
 
                 reading = average_pair(first, reading)
-            current = brightness()
+            current = execute("display_read", brightness)
             now = time.monotonic()
             was_anchor = self.controller.needs_anchor
-            wanted = evaluate_target(self.controller, reading, current, now).target
+            wanted = execute(
+                "decision", evaluate_target, self.controller, reading, current, now
+            ).target
             manual = now < self.controller.hold_until
             if manual:
                 self.original = current
             if wanted != current and (not self.cancel.is_set()):
-                fresh = brightness()
+                fresh = execute("display_read", brightness)
                 if self.cancel.is_set():
                     return None
                 if self.controller.observe(fresh, time.monotonic()):
@@ -809,7 +818,9 @@ class App:
                                 self.events.put(("progress", value, None))
 
                             if "transition_speed" in self.preferences:
-                                actual, manual = smooth_to(
+                                actual, manual = execute(
+                                    "display_ramp",
+                                    smooth_to,
                                     current,
                                     wanted,
                                     self.cancel,
@@ -817,21 +828,28 @@ class App:
                                     duration=transition_duration(self.preferences, current, wanted),
                                 )
                             else:
-                                actual, manual = smooth_to(current, wanted, self.cancel, progress)
+                                actual, manual = execute(
+                                    "display_ramp",
+                                    smooth_to,
+                                    current,
+                                    wanted,
+                                    self.cancel,
+                                    progress,
+                                )
                             if manual:
                                 self.controller.observe(actual, time.monotonic())
                                 self.original = actual
                         else:
                             # Ramp independently of camera timing; each write is verified.
                             while actual != wanted and not self.cancel.is_set():
-                                fresh = brightness()
+                                fresh = execute("display_read", brightness)
                                 if self.controller.observe(fresh, time.monotonic()):
                                     actual = fresh
                                     self.original = fresh
                                     manual = True
                                     break
                                 step = actual + (1 if wanted > actual else -1)
-                                confirmed = set_checked(step)
+                                confirmed = execute("display_ramp", set_checked, step)
                                 self.controller.committed(confirmed)
                                 if confirmed == actual:
                                     break  # A driver may quantize supported brightness levels.
