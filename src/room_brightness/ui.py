@@ -710,7 +710,7 @@ class App:
                 self.running = True
                 self.set_status("learning", "learning_help")
                 if getattr(self.root, "qt_native", False):
-                    self.begin_pair_cycle()
+                    self.begin_pair_cycle(immediate=True)
                 else:
                     self.tick()
                 self.screen_timer = self.root.after(15000, self.watch_screen)
@@ -732,14 +732,17 @@ class App:
             self.performance.start_requested()
         self.verify(start_after=True)
 
-    def begin_pair_cycle(self):
+    def begin_pair_cycle(self, *, immediate=False):
         power = Power()
         ctypes.windll.kernel32.GetSystemPowerStatus(ctypes.byref(power))
         seconds = self.interval_ac.get() if power.ac == 1 else self.interval_battery.get()
         seconds = getattr(self, "cycle_seconds", seconds)
         self.pair_first = None
-        self.pair_deadline = time.monotonic() + seconds
-        self.timer = self.root.after(round(seconds * 500), self.tick)
+        # Start the first capture right after verification and keep the same
+        # planned spacing between the two capture starts.
+        first_delay = 1 if immediate else round(seconds * 500)
+        self.pair_deadline = time.monotonic() + (seconds / 2 if immediate else seconds)
+        self.timer = self.root.after(first_delay, self.tick)
 
     def interval_changed(self):
         self.persist()

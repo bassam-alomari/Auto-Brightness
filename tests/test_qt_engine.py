@@ -149,6 +149,26 @@ class NativeEngineTests(unittest.TestCase):
             self.engine.session_pause("lock", False)
             verify.assert_not_called()
 
+    def test_first_capture_starts_immediately_and_keeps_pair_spacing(self):
+        from room_brightness.ui import App
+
+        self.engine.cycle_seconds = 10
+        self.engine.pair_first = {"level": 20}
+        with (
+            patch("room_brightness.ui.ctypes.windll.kernel32.GetSystemPowerStatus"),
+            patch("room_brightness.ui.time.monotonic", return_value=200),
+            patch.object(self.engine.root, "after", return_value="timer") as after,
+        ):
+            App.begin_pair_cycle(self.engine, immediate=True)
+            after.assert_called_once_with(1, self.engine.tick)
+            self.assertEqual(self.engine.pair_deadline, 205)
+            self.assertIsNone(self.engine.pair_first)
+
+            after.reset_mock()
+            App.begin_pair_cycle(self.engine)
+            after.assert_called_once_with(5000, self.engine.tick)
+            self.assertEqual(self.engine.pair_deadline, 210)
+
     def test_power_profile_reconfigures_production_controller(self):
         from room_brightness.adaptive import AdaptiveController
 

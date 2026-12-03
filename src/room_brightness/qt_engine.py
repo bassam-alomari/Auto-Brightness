@@ -231,7 +231,7 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
             if self.last_meter.get("manual"):
                 self.capture_preference(self.last_meter["current"])
 
-    def begin_pair_cycle(self):
+    def begin_pair_cycle(self, *, immediate=False):
         if self.pause_reasons or not self.running:
             return
         power = ui.Power()
@@ -257,7 +257,7 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
             self.preferences["max_interval_" + self.power_mode],
             self.preferences["adaptive_sampling"],
         )
-        super().begin_pair_cycle()
+        super().begin_pair_cycle(immediate=immediate)
 
     def session_pause(self, reason, paused):
         if paused:
