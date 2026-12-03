@@ -1,4 +1,4 @@
-"""Qt view over the existing serialized control engine; no screen captures are used."""
+"""Qt view over the existing serialized control engine."""
 
 import base64
 import ctypes
@@ -9,6 +9,7 @@ from pathlib import Path
 from PySide6.QtCore import QEvent, QEventLoop, QPoint, QRectF, Qt, QTimer, QVariantAnimation
 from PySide6.QtGui import (
     QColor,
+    QImage,
     QLinearGradient,
     QPainter,
     QPainterPath,
@@ -55,6 +56,7 @@ from .camera import sample
 from . import __version__
 from .i18n import LANGUAGES, literal
 from .themes import THEME_NAMES
+from .glass_pixels import sample_desktop
 
 
 class ToggleSwitch(QCheckBox):
@@ -268,6 +270,68 @@ class GlassSlider(QSlider):
             painter.drawRoundedRect(knob.adjusted(-2, -2, 2, 2), radius + 2, radius + 2)
 
 
+class GlassPopupBackground(QWidget):
+    def __init__(self, popup, owner, radius):
+        super().__init__(popup)
+        self.owner = owner
+        self.radius = radius
+        self.frame = QImage()
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
+        self.timer = QTimer(self)
+        self.timer.setInterval(90)
+        self.timer.timeout.connect(self.refresh)
+
+    def refresh(self):
+        popup = self.parentWidget()
+        if not popup.isVisible():
+            self.stop()
+            return
+        self.setGeometry(popup.rect())
+        self.frame = (
+            sample_desktop(int(popup.winId()))
+            if QApplication.platformName() == "windows"
+            else QImage()
+        )
+        if self.frame.isNull():
+            root = self.owner.window()
+            source = getattr(root, "glass_frame", QImage())
+            if not source.isNull():
+                offset = root.mapFromGlobal(popup.mapToGlobal(QPoint()))
+                sx = source.width() / max(1, root.width())
+                sy = source.height() / max(1, root.height())
+                area = QRectF(
+                    offset.x() * sx, offset.y() * sy, popup.width() * sx, popup.height() * sy
+                )
+                self.frame = source.copy(area.toAlignedRect().intersected(source.rect()))
+        self.update()
+
+    def start(self):
+        self.show()
+        self.lower()
+        self.refresh()
+        self.timer.start()
+
+    def stop(self):
+        self.timer.stop()
+        self.frame = QImage()
+        self.hide()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHints(
+            QPainter.RenderHint.Antialiasing | QPainter.RenderHint.SmoothPixmapTransform
+        )
+        path = QPainterPath()
+        path.addRoundedRect(
+            QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), self.radius, self.radius
+        )
+        painter.setClipPath(path)
+        if not self.frame.isNull():
+            painter.drawImage(QRectF(self.rect()), self.frame)
+        painter.fillPath(path, QColor(8, 28, 47, 95))
+        painter.strokePath(path, QPen(QColor(173, 224, 255, 120), 1))
+
+
 class GlassMenu(QMenu):
     def __init__(self, parent):
         super().__init__(parent)
@@ -376,26 +440,28 @@ class RoundedCombo(QComboBox):
             popup.setFrameShape(QFrame.Shape.NoFrame)
         if glass:
             popup.setObjectName("glassComboPopup")
-            self.view().setStyleSheet("background: transparent; border: none;")
+            popup.setStyleSheet(
+                "#glassComboPopup, #glassComboPopup QAbstractItemView, "
+                "#glassComboPopup QWidget#qt_scrollarea_viewport {background:transparent;border:none;}"
+            )
         else:
             popup.setObjectName("")
-            self.view().setStyleSheet("")
             popup.setStyleSheet("")
         super().showPopup()
+        popup = self.view().window()
         path = QPainterPath()
         path.addRoundedRect(QRectF(popup.rect()), 22, 22)
         popup.setMask(QRegion(path.toFillPolygon().toPolygon()))
         if glass:
-            from .backdrop import apply_backdrop
+            if not hasattr(popup, "glass_background"):
+                popup.glass_background = GlassPopupBackground(popup, self, 22)
+            popup.glass_background.start()
 
-            blurred = apply_backdrop(int(popup.winId()), True)
-            alpha = 22 if blurred else 95
-            popup.setStyleSheet(
-                f"#glassComboPopup {{background: rgba(9,28,46,{alpha});"
-                "border: 1px solid rgba(166,221,255,118); border-radius:22px;}"
-                "#glassComboPopup QAbstractItemView, #glassComboPopup QWidget#qt_scrollarea_viewport "
-                "{background:transparent;border:none;}"
-            )
+    def hidePopup(self):
+        popup = self.view().window()
+        if hasattr(popup, "glass_background"):
+            popup.glass_background.stop()
+        super().hidePopup()
 
 
 class TitleButton(QPushButton):
@@ -536,6 +602,10 @@ class Window(
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setMouseTracking(True)
         self.backdrop_available = False
+        self.glass_frame = QImage()
+        self.glass_refresh = QTimer(self)
+        self.glass_refresh.setInterval(90)
+        self.glass_refresh.timeout.connect(self.refresh_glass_frame)
         self.expanded = False
         self.restore_geometry = None
         self.page = "home"
@@ -683,9 +753,11 @@ class Window(
             Qt.LayoutDirection.RightToLeft if e.language == "ar" else Qt.LayoutDirection.LeftToRight
         )
         self.setWindowTitle(e.t("app") + " · " + __version__)
-        from .backdrop import apply_backdrop
-
-        self.backdrop_available = apply_backdrop(int(self.winId()), glass)
+        if glass:
+            self.clearMask()
+        else:
+            self.update_window_mask()
+        self.refresh_glass_frame()
         try:
             dark = ctypes.c_int(glass or dark_theme)
             ctypes.windll.dwmapi.DwmSetWindowAttribute(
@@ -1455,9 +1527,13 @@ class Window(
 
     def paint_glass_backdrop(self, painter, outline):
         width, height = self.width(), self.height()
-        # Leave the background to the compositor. A light tint keeps the
-        # window interactive and gives the transparency slider a useful range.
-        tint = self.glass_alpha(6, 60) if self.backdrop_available else self.glass_alpha(35, 105)
+        if not self.glass_frame.isNull():
+            painter.save()
+            painter.setClipPath(outline)
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            painter.drawImage(QRectF(self.rect()), self.glass_frame)
+            painter.restore()
+        tint = self.glass_alpha(45, 145) if self.backdrop_available else self.glass_alpha(35, 105)
         painter.fillPath(outline, QColor(7, 26, 46, tint))
 
         rim = QLinearGradient(0, 0, width, height)
@@ -1472,25 +1548,50 @@ class Window(
         for surface in self.findChildren(Surface):
             surface.update()
 
+    def refresh_glass_frame(self):
+        active = (
+            self.engine.theme == "glass"
+            and QApplication.platformName() == "windows"
+            and self.isVisible()
+            and not self.isMinimized()
+        )
+        if active:
+            self.glass_frame = sample_desktop(int(self.winId()))
+            if not self.glass_refresh.isActive():
+                self.glass_refresh.start()
+        else:
+            self.glass_refresh.stop()
+            self.glass_frame = QImage()
+        self.backdrop_available = not self.glass_frame.isNull()
+        self.update()
+
     def showEvent(self, event):
         super().showEvent(event)
-        if self.engine.theme == "glass":
-            from .backdrop import apply_backdrop
+        self.refresh_glass_frame()
 
-            self.backdrop_available = apply_backdrop(int(self.winId()), True)
-            self.update()
+    def hideEvent(self, event):
+        self.glass_refresh.stop()
+        self.glass_frame = QImage()
+        self.backdrop_available = False
+        super().hideEvent(event)
+
+    def update_window_mask(self):
+        if self.engine.theme != "glass":
+            outline = QPainterPath()
+            outline.addRoundedRect(QRectF(self.rect()), 18, 18)
+            self.setMask(QRegion(outline.toFillPolygon().toPolygon()))
 
     def resizeEvent(self, event):
+        if not hasattr(self, "engine"):
+            super().resizeEvent(event)
+            return
         if hasattr(self, "panels"):
             self.panels.setDirection(
                 QBoxLayout.Direction.TopToBottom
                 if self.width() < 900
                 else QBoxLayout.Direction.LeftToRight
             )
-        # Clip the native client too, avoiding a square compositor fringe.
-        outline = QPainterPath()
-        outline.addRoundedRect(QRectF(self.rect()), 18, 18)
-        self.setMask(QRegion(outline.toFillPolygon().toPolygon()))
+        self.update_window_mask()
         self.repaint_surfaces()
         super().resizeEvent(event)
 
@@ -1738,6 +1839,8 @@ class Window(
         if self.isMinimized() and self.engine.preferences["minimize_tray"]:
             self.hide_to_tray()
         super().changeEvent(event)
+        if event.type() == QEvent.Type.WindowStateChange and hasattr(self, "glass_refresh"):
+            self.refresh_glass_frame()
 
     def choose_display(self, index):
         if not 0 <= index < len(self.engine.displays):

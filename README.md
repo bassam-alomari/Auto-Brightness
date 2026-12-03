@@ -65,7 +65,7 @@ The app requests a four-second native display transition and verifies the result
 
 ## Appearance and languages
 
-Light, Dark, Liquid Glass, Midnight blue, Forest, Violet, Warm sand, Soft rose and OLED black are available. Glass uses a Windows composition API; its blur and corner appearance depend on the compositor. No desktop capture is performed by the app.
+Light, Dark, Liquid Glass, Midnight blue, Forest, Violet, Warm sand, Soft rose and OLED black are available. On Windows, Liquid Glass samples the desktop region directly behind its visible window at reduced resolution to render the blur. The pixels stay in memory, are not saved or sent anywhere, and are not used to measure light. Sampling stops when the window is hidden or minimized or when you switch themes.
 
 The active Qt interface supports English, Arabic, Spanish, French, German, Portuguese, Simplified Chinese and Hindi. System follows the Windows UI language; manual choices persist. Arabic has Formal, Jordanian, Egyptian and Gulf style options. Formal is the default; dialect-specific user guidance is combined with neutral technical labels. Raw provider errors and obsolete calibration text may fall back to English.
 
