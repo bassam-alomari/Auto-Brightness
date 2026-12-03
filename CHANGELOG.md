@@ -1,3 +1,11 @@
+# 0.11.7
+
+- Start the first automatic camera reading immediately after display verification while preserving paired measurements.
+- Show start-to-first-change and stage timings. Camera worker reuse remains opt-in.
+- Reduce stationary Liquid Glass desktop sampling and skip unchanged redraws.
+- Refresh the Windows dashboard with Screens and Camera tabs, a shared animated glass lens, and compact status.
+- Keep dropdowns readable and scrollable within the application window at all transparency levels.
+
 # 0.11.6
 
 - Lower the default screen brightness target for dark camera readings and migrate the previous default curve. User-edited curves are preserved.
