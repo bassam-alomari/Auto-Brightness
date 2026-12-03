@@ -330,18 +330,27 @@ class RoundedCombo(QComboBox):
             popup.setFrameShape(QFrame.Shape.NoFrame)
         if glass:
             popup.setObjectName("glassComboPopup")
-            popup.setStyleSheet("""#glassComboPopup { background: rgba(20,35,50,65); border: none; border-radius: 22px; }
-                #glassComboPopup QAbstractItemView { background: transparent; border: none; border-radius: 22px; }""")
+            popup.setWindowFlag(Qt.WindowType.NoDropShadowWindowHint, True)
+            self.view().setStyleSheet("background: transparent; border: none;")
         else:
+            popup.setObjectName("")
+            self.view().setStyleSheet("")
             popup.setStyleSheet("")
         super().showPopup()
-        if glass:
-            from .backdrop import apply_backdrop
-
-            apply_backdrop(int(popup.winId()), True)
         path = QPainterPath()
         path.addRoundedRect(QRectF(popup.rect()), 22, 22)
         popup.setMask(QRegion(path.toFillPolygon().toPolygon()))
+        if glass:
+            from .backdrop import apply_backdrop
+
+            blurred = apply_backdrop(int(popup.winId()), True)
+            alpha = 54 if blurred else 182
+            popup.setStyleSheet(
+                f"#glassComboPopup {{background: rgba(9,28,46,{alpha});"
+                "border: 1px solid rgba(166,221,255,118); border-radius:22px;}"
+                "#glassComboPopup QAbstractItemView, #glassComboPopup QWidget#qt_scrollarea_viewport "
+                "{background:transparent;border:none;}"
+            )
 
 
 class TitleButton(QPushButton):
@@ -401,9 +410,9 @@ class Surface(QWidget):
         glass = self.window.engine.theme == "glass"
         if glass:
             wash = QLinearGradient(0, 0, self.width(), self.height())
-            wash.setColorAt(0, QColor(61, 133, 177, self.window.glass_alpha(28, 106)))
-            wash.setColorAt(0.48, QColor(16, 54, 91, self.window.glass_alpha(35, 118)))
-            wash.setColorAt(1, QColor(34, 102, 147, self.window.glass_alpha(26, 94)))
+            wash.setColorAt(0, QColor(61, 133, 177, self.window.glass_alpha(13, 60)))
+            wash.setColorAt(0.48, QColor(16, 54, 91, self.window.glass_alpha(12, 70)))
+            wash.setColorAt(1, QColor(34, 102, 147, self.window.glass_alpha(12, 58)))
             painter.fillPath(path, wash)
             rim = QLinearGradient(0, 0, self.width(), self.height())
             rim.setColorAt(0, QColor(219, 246, 255, 176))
@@ -1402,9 +1411,9 @@ class Window(
     def paint_glass_backdrop(self, painter, outline):
         width, height = self.width(), self.height()
         backdrop = QLinearGradient(0, height, width, 0)
-        backdrop.setColorAt(0, QColor(6, 27, 50, self.glass_alpha(62, 178)))
-        backdrop.setColorAt(0.54, QColor(7, 39, 74, self.glass_alpha(55, 164)))
-        backdrop.setColorAt(1, QColor(4, 23, 48, self.glass_alpha(70, 192)))
+        backdrop.setColorAt(0, QColor(6, 27, 50, self.glass_alpha(32, 108)))
+        backdrop.setColorAt(0.54, QColor(7, 39, 74, self.glass_alpha(26, 98)))
+        backdrop.setColorAt(1, QColor(4, 23, 48, self.glass_alpha(35, 115)))
         painter.fillPath(outline, backdrop)
 
         painter.save()
@@ -1422,7 +1431,7 @@ class Window(
             )
             for layer in range(18, 0, -1):
                 spread = layer / 18
-                color = QColor(66, 187, 255, max(1, round((7 - 5 * spread) * strength)))
+                color = QColor(66, 187, 255, max(1, round((4 - 3 * spread) * strength)))
                 painter.strokePath(ribbon, QPen(color, max(1, height * 0.19 * spread)))
         painter.restore()
 

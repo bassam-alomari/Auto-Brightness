@@ -18,9 +18,9 @@ def apply_backdrop(hwnd, enabled):
         dwm.DwmExtendFrameIntoClientArea.argtypes = [ct.c_void_p, ct.POINTER(Margins)]
         dwm.DwmExtendFrameIntoClientArea.restype = ct.c_long
         backdrop = ct.c_int(1)
-        result = dwm.DwmSetWindowAttribute(ct.c_void_p(hwnd), 38, ct.byref(backdrop), 4)
+        dwm.DwmSetWindowAttribute(ct.c_void_p(hwnd), 38, ct.byref(backdrop), 4)
         margins = Margins(0, 0, 0, 0)
-        extended = dwm.DwmExtendFrameIntoClientArea(ct.c_void_p(hwnd), ct.byref(margins))
+        dwm.DwmExtendFrameIntoClientArea(ct.c_void_p(hwnd), ct.byref(margins))
         corners = ct.c_int(2 if enabled else 1)  # Clip native glass corners as well as Qt.
         dwm.DwmSetWindowAttribute(ct.c_void_p(hwnd), 33, ct.byref(corners), 4)
         border = ct.c_uint32(0xFFFFFFFE)  # DWMWA_COLOR_NONE
@@ -43,9 +43,14 @@ def apply_backdrop(hwnd, enabled):
         setter = user.SetWindowCompositionAttribute
         setter.argtypes = [ct.c_void_p, ct.POINTER(CompositionData)]
         setter.restype = ct.c_int
-        # Acrylic adds a stronger frosted compositor blur with a low-opacity tint.
-        accent = Accent(4 if enabled else 0, 2 if enabled else 0, 0x181E140A if enabled else 0, 0)
+        accent = Accent(3 if enabled else 0, 0, 0, 0)
         data = CompositionData(19, ct.cast(ct.pointer(accent), ct.c_void_p), ct.sizeof(accent))
-        return bool(setter(ct.c_void_p(hwnd), ct.byref(data))) and result == 0 and extended == 0
+        if setter(ct.c_void_p(hwnd), ct.byref(data)):
+            return enabled
+        if enabled:
+            accent.state = 4
+            accent.color = 0x101E140A
+            return bool(setter(ct.c_void_p(hwnd), ct.byref(data)))
+        return False
     except (AttributeError, OSError):
         return False
