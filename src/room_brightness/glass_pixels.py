@@ -33,6 +33,18 @@ def desktop_functions():
     return user, gdi
 
 
+def blur_pixels(data, width, height):
+    import cv2
+    import numpy as np
+
+    pixels = np.frombuffer(data, dtype=np.uint8).reshape(height, width, 4)
+    # The fourth byte in a Windows RGB bitmap is undefined. Strip it before
+    # painting so raw desktop pixels cannot show through the blurred image.
+    rgb = cv2.cvtColor(pixels, cv2.COLOR_BGRA2RGB)
+    blurred = cv2.GaussianBlur(rgb, (0, 0), sigmaX=2.6)
+    return QImage(blurred.data, width, height, width * 3, QImage.Format_RGB888).copy()
+
+
 def sample_desktop(hwnd):
     """Read only the window's physical rectangle, without capturing layered windows."""
     user, gdi = desktop_functions()
@@ -79,7 +91,7 @@ def sample_desktop(hwnd):
         ):
             return QImage()
         data = ct.string_at(pixels, small_width * small_height * 4)
-        return QImage(data, small_width, small_height, small_width * 4, QImage.Format_RGB32).copy()
+        return blur_pixels(data, small_width, small_height)
     finally:
         if previous:
             gdi.SelectObject(buffer, previous)

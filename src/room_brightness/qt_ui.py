@@ -604,7 +604,8 @@ class Window(
         self.backdrop_available = False
         self.glass_frame = QImage()
         self.glass_refresh = QTimer(self)
-        self.glass_refresh.setInterval(90)
+        self.glass_refresh.setInterval(110)
+        self.glass_moving = False
         self.glass_refresh.timeout.connect(self.refresh_glass_frame)
         self.expanded = False
         self.restore_geometry = None
@@ -1549,6 +1550,8 @@ class Window(
             surface.update()
 
     def refresh_glass_frame(self):
+        if self.glass_moving:
+            return
         active = (
             self.engine.theme == "glass"
             and QApplication.platformName() == "windows"
@@ -1905,6 +1908,12 @@ class Window(
 
         try:
             msg = wintypes.MSG.from_address(int(message))
+            if msg.message == 0x0231 and hasattr(self, "glass_refresh"):  # WM_ENTERSIZEMOVE
+                self.glass_moving = True
+                self.glass_refresh.stop()
+            elif msg.message == 0x0232 and hasattr(self, "glass_refresh"):  # WM_EXITSIZEMOVE
+                self.glass_moving = False
+                QTimer.singleShot(0, self.refresh_glass_frame)
             if msg.message == 0x312:
                 if msg.wParam == 0xAB01:
                     self.shortcut_toggle()
