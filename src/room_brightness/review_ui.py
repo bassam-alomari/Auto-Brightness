@@ -2,8 +2,8 @@
 
 import copy
 import math
-from PySide6.QtCore import QEasingCurve, QPoint, QRectF, Qt, QTimer, QVariantAnimation
-from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen
+from PySide6.QtCore import QPoint, QRectF, Qt, QTimer, QVariantAnimation
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
 from PySide6.QtWidgets import QPushButton, QLabel, QTabBar, QTabWidget, QVBoxLayout, QWidget
 from .tuning_ui import ToolDialog, CompareDialog
 from .comfort_ui import CurveEditor
@@ -15,16 +15,16 @@ from .easy_ui import search_key, EasyMixin
 class GlassTabBar(QTabBar):
     """Animate the glass selection while preserving native tab input and accessibility."""
 
-    def __init__(self, preferences, parent):
+    def __init__(self, engine, parent):
         super().__init__(parent)
-        self.preferences = preferences
+        self.engine = engine
+        self.press_x = None
         self.previous_index = -1
         self.origin = QRectF()
         self.motion = QVariantAnimation(self)
-        self.motion.setDuration(240)
+        self.motion.setDuration(290)
         self.motion.setStartValue(0.0)
         self.motion.setEndValue(1.0)
-        self.motion.setEasingCurve(QEasingCurve.Type.InOutCubic)
         self.motion.valueChanged.connect(lambda _: self.update())
         self.motion.finished.connect(self.update)
         self.currentChanged.connect(self.move_selection)
@@ -38,14 +38,25 @@ class GlassTabBar(QTabBar):
         destination = self.pill(index)
         if self.motion.state() != QVariantAnimation.State.Running:
             return destination
-        progress = self.motion.currentValue()
-        center = self.origin.center() * (1 - progress) + destination.center() * progress
-        width = self.origin.width() * (1 - progress) + destination.width() * progress
-        travel = abs(self.origin.center().x() - destination.center().x())
-        width += min(28, travel * 0.28) * math.sin(math.pi * progress)
-        result = QRectF(0, 0, width, destination.height())
+        time = self.motion.currentValue()
+        position = 1 - (1 - time) ** 3
+        envelope = math.sin(math.pi * time) ** 2
+        direction = destination.center().x() - self.origin.center().x()
+        center = self.origin.center() * (1 - position) + destination.center() * position
+        center.setX(center.x() + max(-2, min(2, direction / 35)) * envelope)
+        width = self.origin.width() * (1 - position) + destination.width() * position
+        height = self.origin.height() * (1 - position) + destination.height() * position
+        width += min(width * 0.09, abs(direction) * 0.15) * envelope
+        height *= 1 + 0.031 * envelope
+        center.setX(max(width / 2 + 1, min(center.x(), self.width() - width / 2 - 1)))
+        result = QRectF(0, 0, width, height)
         result.moveCenter(center)
         return result
+
+    def mousePressEvent(self, event):
+        self.press_x = event.position().x()
+        super().mousePressEvent(event)
+        self.press_x = None
 
     def move_selection(self, index):
         previous, self.previous_index = self.previous_index, index
@@ -55,9 +66,15 @@ class GlassTabBar(QTabBar):
             index >= 0
             and start.isValid()
             and self.isVisible()
-            and not self.preferences().get("reduce_motion", False)
+            and not self.engine.preferences.get("reduce_motion", False)
         ):
             self.origin = start
+            self.reflection_offset = (
+                max(-0.42, min(0.42, (self.press_x - start.center().x()) / start.width()))
+                if self.press_x is not None
+                else 0
+            )
+            self.reflection_strength = 105 if self.press_x is not None else 48
             self.motion.start()
         self.update()
 
@@ -105,6 +122,9 @@ class GlassTabBar(QTabBar):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        glass = self.engine.theme == "glass"
+        palette = self.engine.palette
+        dark = glass or palette.get("dark", False) or self.engine.theme == "dark"
         hover = self.tabAt(self.mapFromGlobal(self.cursor().pos())) if self.underMouse() else -1
         visible = [index for index in range(self.count()) if self.isTabVisible(index)]
         for index in visible:
@@ -113,8 +133,12 @@ class GlassTabBar(QTabBar):
             base = QLinearGradient(rect.topLeft(), rect.bottomLeft())
             base.setColorAt(0, QColor(248, 251, 255, 65 if index == hover else 36))
             base.setColorAt(1, QColor(18, 19, 23, 95))
-            painter.setBrush(base)
-            painter.setPen(QPen(QColor(234, 240, 248, 132), 1))
+            painter.setBrush(
+                base if glass else QColor(palette["tint" if index == hover else "card"])
+            )
+            painter.setPen(
+                QPen(QColor(238, 238, 238, 132) if glass else QColor(palette["line"]), 1)
+            )
             painter.drawRoundedRect(rect, radius, radius)
 
         selected = self.currentIndex()
@@ -123,19 +147,26 @@ class GlassTabBar(QTabBar):
             radius = lens.height() / 2
             reflection = QLinearGradient(lens.topLeft(), lens.bottomLeft())
             reflection.setColorAt(0, QColor(255, 255, 255, 155))
-            reflection.setColorAt(0.16, QColor(222, 228, 238, 80))
-            reflection.setColorAt(0.52, QColor(21, 24, 31, 45))
-            reflection.setColorAt(0.81, QColor(15, 18, 24, 83))
-            reflection.setColorAt(1, QColor(235, 240, 249, 124))
+            reflection.setColorAt(0.16, QColor(228, 228, 228, 80))
+            reflection.setColorAt(0.52, QColor(24, 24, 24, 45))
+            reflection.setColorAt(0.81, QColor(18, 18, 18, 83))
+            reflection.setColorAt(1, QColor(240, 240, 240, 124))
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(0, 0, 0, 54))
             painter.drawRoundedRect(lens.translated(0, 2), radius, radius)
-            self.paint_refraction(painter, lens)
+            stronger = glass and self.engine.preferences.get("glass_tint", 50) >= 85
+            if glass and not stronger:
+                self.paint_refraction(painter, lens)
+            if stronger or not glass:
+                neutral = (48, 48, 48) if dark else (218, 218, 218)
+                reflection.setColorAt(0, QColor(*(v + 20 for v in neutral)))
+                reflection.setColorAt(0.52, QColor(*neutral))
+                reflection.setColorAt(1, QColor(*neutral))
             rim = QLinearGradient(lens.topLeft(), lens.bottomRight())
-            rim.setColorAt(0, QColor(255, 251, 237, 230))
-            rim.setColorAt(0.40, QColor(246, 249, 255, 110))
-            rim.setColorAt(0.75, QColor(194, 224, 241, 108))
-            rim.setColorAt(1, QColor(240, 250, 255, 197))
+            rim.setColorAt(0, QColor(255, 255, 255, 230))
+            rim.setColorAt(0.40, QColor(246, 246, 246, 110))
+            rim.setColorAt(0.75, QColor(192, 192, 192, 108))
+            rim.setColorAt(1, QColor(248, 248, 248, 197))
             painter.setBrush(reflection)
             painter.setPen(QPen(rim, 1.1))
             painter.drawRoundedRect(lens, radius, radius)
@@ -143,15 +174,41 @@ class GlassTabBar(QTabBar):
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(255, 255, 255, 59))
             painter.drawRoundedRect(highlight, highlight.height() / 2, highlight.height() / 2)
+            if self.motion.state() == QVariantAnimation.State.Running:
+                x = lens.center().x() + lens.width() * self.reflection_offset
+                light = QRadialGradient(x, lens.top() + 2, max(6, lens.height() * 0.64))
+                light.setColorAt(
+                    0,
+                    QColor(
+                        255,
+                        255,
+                        255,
+                        round(self.reflection_strength * (1 - self.motion.currentValue()) ** 2),
+                    ),
+                )
+                light.setColorAt(1, QColor(255, 255, 255, 0))
+                painter.setBrush(light)
+                painter.drawRoundedRect(lens, radius, radius)
 
         for index in visible:
             rect = self.pill(index)
             if index == selected and self.hasFocus():
                 painter.setBrush(Qt.BrushStyle.NoBrush)
-                painter.setPen(QPen(QColor(235, 249, 255, 180), 1, Qt.PenStyle.DashLine))
+                painter.setPen(
+                    QPen(
+                        QColor(palette["ink"]) if not glass else QColor("#ffffff"),
+                        1,
+                        Qt.PenStyle.DashLine,
+                    )
+                )
                 focus = rect.adjusted(2, 2, -2, -2)
                 painter.drawRoundedRect(focus, focus.height() / 2, focus.height() / 2)
-            painter.setPen(QColor("#f5fbff" if self.isTabEnabled(index) else "#9bb6cc"))
+            foreground = (
+                ("#ffffff" if self.isTabEnabled(index) else "#adadad")
+                if glass
+                else palette["ink" if self.isTabEnabled(index) else "muted"]
+            )
+            painter.setPen(QColor(foreground))
             label = self.fontMetrics().elidedText(
                 self.tabText(index), self.elideMode(), max(0, int(rect.width()) - 10)
             )
@@ -606,8 +663,7 @@ class ReviewUiMixin:
         }
         tabs = QTabWidget()
         palette = self.engine.palette
-        if self.engine.theme == "glass":
-            tabs.setTabBar(GlassTabBar(lambda: self.engine.preferences, tabs))
+        tabs.setTabBar(GlassTabBar(self.engine, tabs))
         tabs.setStyleSheet(
             "QTabWidget::pane {border:0;background:transparent;}"
             "QTabBar {background:transparent;}"

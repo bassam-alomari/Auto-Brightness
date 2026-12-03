@@ -146,11 +146,55 @@ class QtInterfaceTests(unittest.TestCase):
         lens = bar.selection_rect(1)
         self.assertGreater(lens.center().x(), origin.center().x())
         self.assertLess(lens.center().x(), destination.center().x())
-        self.assertGreater(lens.width(), (origin.width() + destination.width()) / 2)
+        position = 1 - (1 - bar.motion.currentValue()) ** 3
+        base_width = origin.width() * (1 - position) + destination.width() * position
+        self.assertGreater(lens.width() / base_width, 1.06)
+        self.assertLess(lens.width() / base_width, 1.10)
 
         self.engine.preferences["reduce_motion"] = True
         tabs.setCurrentIndex(0)
         self.assertEqual(bar.selection_rect(0), origin)
+
+    def test_glass_tab_rapid_reverse_keeps_geometry_and_keyboard_selection(self):
+        from PySide6.QtCore import QEvent, Qt
+        from PySide6.QtGui import QKeyEvent, QMouseEvent
+        from PySide6.QtCore import QPointF
+
+        self.window.page = "settings"
+        self.window.change_theme("glass")
+        self.qt.processEvents()
+        tabs = self.window.settings_tabs
+        bar = tabs.tabBar()
+        screens = self.window.tab_keys.index("screens")
+        camera = self.window.tab_keys.index("camera")
+        tabs.setCurrentIndex(screens)
+        bar.motion.setCurrentTime(bar.motion.duration())
+
+        press = QMouseEvent(
+            QEvent.Type.MouseButtonPress,
+            QPointF(bar.tabRect(camera).center()),
+            QPointF(bar.mapToGlobal(bar.tabRect(camera).center())),
+            Qt.MouseButton.LeftButton,
+            Qt.MouseButton.LeftButton,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        self.qt.sendEvent(bar, press)
+        self.assertEqual(tabs.currentIndex(), camera)
+        bar.motion.setCurrentTime(110)
+        moving = bar.selection_rect(camera)
+        self.qt.sendEvent(
+            bar, QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier)
+        )
+        self.assertEqual(tabs.currentIndex(), screens)
+        self.assertLess(
+            (bar.selection_rect(screens).center() - moving.center()).manhattanLength(), 0.5
+        )
+        self.assertAlmostEqual(bar.selection_rect(screens).width(), moving.width(), delta=0.5)
+
+        self.window.resize(self.window.width() + 40, self.window.height())
+        self.qt.processEvents()
+        bar.motion.setCurrentTime(bar.motion.duration())
+        self.assertEqual(bar.selection_rect(screens), bar.pill(screens))
 
     def test_dropdown_popup_has_rounded_mask(self):
         self.window.cameras.showPopup()

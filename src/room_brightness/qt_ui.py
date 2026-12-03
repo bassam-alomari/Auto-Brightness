@@ -2,6 +2,7 @@
 
 import base64
 import ctypes
+import math
 import sys
 import time
 from pathlib import Path
@@ -152,9 +153,19 @@ class ToggleSwitch(QCheckBox):
         progress = self.position
         if self.layoutDirection() == Qt.LayoutDirection.RightToLeft:
             progress = 1 - progress
-        thumb_width, thumb_height = 40, 24
-        x = track.left() + 2 + progress * (track.width() - thumb_width - 4)
-        knob = QRectF(x, track.top() + 2, thumb_width, thumb_height)
+        flex = (
+            math.sin(math.pi * progress)
+            if glass and self.animation.state() == QVariantAnimation.State.Running
+            else 0
+        )
+        thumb_width, thumb_height = 40 + 4 * flex, 24 - 2 * flex
+        anchor = track.left() + 22 + progress * (track.width() - 44)
+        knob = QRectF(
+            anchor - thumb_width / 2,
+            track.center().y() - thumb_height / 2,
+            thumb_width,
+            thumb_height,
+        )
         painter.setPen(Qt.PenStyle.NoPen)
         if glass:
             painter.setBrush(QColor(0, 0, 0, 45))
