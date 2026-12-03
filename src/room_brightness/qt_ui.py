@@ -186,6 +186,43 @@ class GlassSlider(QSlider):
     def __init__(self, orientation):
         super().__init__(orientation)
         self.setMinimumHeight(44)
+        self.keyboard_focus = False
+        self.stretch = 0.0
+        self.stretch_animation = QVariantAnimation(self)
+        self.stretch_animation.setDuration(140)
+        self.stretch_animation.valueChanged.connect(self.update_stretch)
+        self.sliderPressed.connect(lambda: self.animate_stretch(1.0))
+        self.sliderReleased.connect(lambda: self.animate_stretch(0.0))
+
+    def focusInEvent(self, event):
+        self.keyboard_focus = event.reason() in (
+            Qt.FocusReason.TabFocusReason,
+            Qt.FocusReason.BacktabFocusReason,
+            Qt.FocusReason.ShortcutFocusReason,
+        )
+        super().focusInEvent(event)
+        self.update()
+
+    def mousePressEvent(self, event):
+        self.keyboard_focus = False
+        super().mousePressEvent(event)
+        self.update()
+
+    def update_stretch(self, value):
+        self.stretch = float(value)
+        self.update()
+
+    def animate_stretch(self, target):
+        self.stretch_animation.stop()
+        engine = getattr(self.window(), "engine", None)
+        if engine is None or engine.theme != "glass":
+            self.update_stretch(0.0)
+        elif engine.preferences.get("reduce_motion", False) or not self.isVisible():
+            self.update_stretch(target)
+        else:
+            self.stretch_animation.setStartValue(self.stretch)
+            self.stretch_animation.setEndValue(target)
+            self.stretch_animation.start()
 
     def paintEvent(self, event):
         option = QStyleOptionSlider()
@@ -209,7 +246,11 @@ class GlassSlider(QSlider):
         start, end = (center, track.right()) if option.upsideDown else (track.left(), center)
         painter.setBrush(QColor(65, 151, 250, 220))
         painter.drawRoundedRect(QRectF(start, y - 2.5, max(0, end - start), 5), 2.5, 2.5)
-        knob = QRectF(center - half, y - (17 if glass else 13), half * 2, 34 if glass else 26)
+        stretch = self.stretch if glass else 0
+        knob_width = min(self.width() - 4, half * 2 + 14 * stretch)
+        knob_height = 34 - 3 * stretch if glass else 26
+        left = max(2, min(center - knob_width / 2, self.width() - knob_width - 2))
+        knob = QRectF(left, y - knob_height / 2, knob_width, knob_height)
         radius = knob.height() / 2
         if glass:
             painter.setBrush(QColor(0, 0, 0, 45))
@@ -221,9 +262,9 @@ class GlassSlider(QSlider):
         painter.setBrush(wash if glass else QColor("#ffffff"))
         painter.setPen(QPen(QColor(215, 235, 255, 100) if glass else QColor("#b9c7d6"), 1))
         painter.drawRoundedRect(knob, radius, radius)
-        if self.hasFocus():
+        if self.hasFocus() and self.keyboard_focus and not self.isSliderDown():
             painter.setBrush(Qt.BrushStyle.NoBrush)
-            painter.setPen(QPen(QColor("#64b5ff"), 1))
+            painter.setPen(QPen(QColor("#d8eafa") if glass else QColor("#64b5ff"), 1))
             painter.drawRoundedRect(knob.adjusted(-2, -2, 2, 2), radius + 2, radius + 2)
 
 
