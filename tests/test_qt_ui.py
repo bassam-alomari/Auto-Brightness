@@ -268,11 +268,13 @@ class QtInterfaceTests(unittest.TestCase):
             menu = self.window.language_popup
             button = self.window.language_button
             origin = button.mapToGlobal(QPoint(0, button.height()))
-            self.assertAlmostEqual(menu.pos().y(), origin.y() + 6, delta=2)
-            expected = (
-                origin.x() + button.width() - menu.width() if language == "ar" else origin.x()
-            )
-            self.assertAlmostEqual(menu.pos().x(), expected, delta=2)
+            area = button.screen().availableGeometry()
+            x = origin.x() + button.width() - menu.width() if language == "ar" else origin.x()
+            y = origin.y() + 6
+            expected_x = max(area.left(), min(x, area.right() - menu.width() + 1))
+            expected_y = max(area.top(), min(y, area.bottom() - menu.height() + 1))
+            self.assertAlmostEqual(menu.pos().x(), expected_x, delta=2)
+            self.assertAlmostEqual(menu.pos().y(), expected_y, delta=2)
             menu.hide()
 
     def test_preset_changes_live_controller_and_preview_selection(self):
