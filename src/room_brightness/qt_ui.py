@@ -400,26 +400,18 @@ class Surface(QWidget):
         path.addRoundedRect(bounds, 30, 30)
         glass = self.window.engine.theme == "glass"
         if glass:
-            painter.fillPath(path, QColor(8, 25, 40, self.window.glass_alpha(14, 120)))
             wash = QLinearGradient(0, 0, self.width(), self.height())
-            wash.setColorAt(0, QColor(255, 255, 255, 12))
-            wash.setColorAt(0.45, QColor(190, 225, 255, 8))
-            wash.setColorAt(1, QColor(12, 35, 70, self.window.glass_alpha(8, 40)))
+            wash.setColorAt(0, QColor(61, 133, 177, self.window.glass_alpha(28, 106)))
+            wash.setColorAt(0.48, QColor(16, 54, 91, self.window.glass_alpha(35, 118)))
+            wash.setColorAt(1, QColor(34, 102, 147, self.window.glass_alpha(26, 94)))
             painter.fillPath(path, wash)
-            painter.setClipping(False)
-            # A broad translucent bevel, with no bright double outline.
-            rim = QLinearGradient(0, 0, 0, self.height())
-            rim.setColorAt(0, QColor(255, 255, 255, 80))
-            rim.setColorAt(0.12, QColor(235, 245, 255, 25))
-            rim.setColorAt(0.5, QColor(255, 255, 255, 10))
-            rim.setColorAt(1, QColor(255, 255, 255, 35))
-            painter.setPen(QPen(rim, 3.5))
-            painter.drawPath(path)
-            edge = QLinearGradient(0, 0, 0, self.height())
-            edge.setColorAt(0, QColor(255, 255, 255, 105))
-            edge.setColorAt(0.25, QColor(255, 255, 255, 28))
-            edge.setColorAt(1, QColor(255, 255, 255, 45))
-            painter.setPen(QPen(edge, 0.7))
+            rim = QLinearGradient(0, 0, self.width(), self.height())
+            rim.setColorAt(0, QColor(219, 246, 255, 176))
+            rim.setColorAt(0.45, QColor(127, 191, 231, 63))
+            rim.setColorAt(0.78, QColor(121, 178, 219, 32))
+            rim.setColorAt(1, QColor(135, 215, 255, 138))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(rim, 1.3))
             painter.drawPath(path)
         else:
             palette = self.window.engine.palette
@@ -584,8 +576,13 @@ class Window(
         dark_theme = e.theme == "dark" or e.palette.get("dark", False)
         ink = "#ffffff" if glass else e.palette["ink"]
         muted = "#deedfc" if glass else e.palette["muted"]
-        fill = "rgba(10,35,60,45)" if glass else e.palette["tint"]
-        border = "rgba(255,255,255,105)" if glass else e.palette["line"]
+        fill = (
+            "qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 rgba(126,197,238,60),"
+            "stop:0.48 rgba(60,130,182,35),stop:1 rgba(83,162,211,42))"
+            if glass
+            else e.palette["tint"]
+        )
+        border = "rgba(166,221,255,126)" if glass else e.palette["line"]
         popup_bg = "rgba(20,35,50,65)" if glass else e.palette["card"]
         popup_ink = "#f5f5f7" if glass else e.palette["ink"]
         popup_selection = "rgba(65,151,237,55)" if glass else e.palette["tint"]
@@ -1398,11 +1395,44 @@ class Window(
         path = QPainterPath()
         path.addRoundedRect(QRectF(self.rect()), 18, 18)
         if self.engine.theme == "glass":
-            # Keep transparency even when compositor blur is unavailable.
-            color = QColor(10, 20, 30, self.glass_alpha(8, 125))
-            painter.fillPath(path, color)
+            self.paint_glass_backdrop(painter, path)
         else:
             painter.fillPath(path, QColor(self.engine.palette["bg"]))
+
+    def paint_glass_backdrop(self, painter, outline):
+        width, height = self.width(), self.height()
+        backdrop = QLinearGradient(0, height, width, 0)
+        backdrop.setColorAt(0, QColor(6, 27, 50, self.glass_alpha(62, 178)))
+        backdrop.setColorAt(0.54, QColor(7, 39, 74, self.glass_alpha(55, 164)))
+        backdrop.setColorAt(1, QColor(4, 23, 48, self.glass_alpha(70, 192)))
+        painter.fillPath(outline, backdrop)
+
+        painter.save()
+        painter.setClipPath(outline)
+        for offset, strength in ((0.0, 1.0), (0.38, 0.62), (0.77, 0.78)):
+            ribbon = QPainterPath()
+            ribbon.moveTo(-0.12 * width, (0.86 + offset) * height)
+            ribbon.cubicTo(
+                0.36 * width,
+                (1.03 + offset) * height,
+                0.59 * width,
+                (0.08 + offset) * height,
+                1.07 * width,
+                (offset - 0.14) * height,
+            )
+            for layer in range(18, 0, -1):
+                spread = layer / 18
+                color = QColor(66, 187, 255, max(1, round((7 - 5 * spread) * strength)))
+                painter.strokePath(ribbon, QPen(color, max(1, height * 0.19 * spread)))
+        painter.restore()
+
+        rim = QLinearGradient(0, 0, width, height)
+        rim.setColorAt(0, QColor(193, 243, 255, 216))
+        rim.setColorAt(0.48, QColor(117, 191, 255, 100))
+        rim.setColorAt(1, QColor(107, 218, 255, 185))
+        edge = QPainterPath()
+        edge.addRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 17, 17)
+        painter.strokePath(edge, QPen(rim, 1.5))
 
     def repaint_surfaces(self):
         for surface in self.findChildren(Surface):

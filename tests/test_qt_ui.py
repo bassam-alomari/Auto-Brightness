@@ -130,6 +130,28 @@ class QtInterfaceTests(unittest.TestCase):
         self.assertTrue(self.window.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground))
         self.assertIsInstance(self.window.backdrop_available, bool)
 
+    def test_glass_tab_selection_moves_and_respects_reduce_motion(self):
+        from room_brightness.review_ui import GlassTabBar
+
+        self.window.page = "settings"
+        self.window.change_theme("glass")
+        self.qt.processEvents()
+        tabs = self.window.settings_tabs
+        bar = tabs.tabBar()
+        self.assertIsInstance(bar, GlassTabBar)
+        origin = bar.pill(0)
+        destination = bar.pill(1)
+        tabs.setCurrentIndex(1)
+        bar.motion.setCurrentTime(120)
+        lens = bar.selection_rect(1)
+        self.assertGreater(lens.center().x(), origin.center().x())
+        self.assertLess(lens.center().x(), destination.center().x())
+        self.assertGreater(lens.width(), (origin.width() + destination.width()) / 2)
+
+        self.engine.preferences["reduce_motion"] = True
+        tabs.setCurrentIndex(0)
+        self.assertEqual(bar.selection_rect(0), origin)
+
     def test_dropdown_popup_has_rounded_mask(self):
         self.window.cameras.showPopup()
         self.qt.processEvents()

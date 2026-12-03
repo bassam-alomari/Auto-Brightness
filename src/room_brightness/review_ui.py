@@ -1,13 +1,111 @@
 """Categorized settings, independently configured displays and reviewed suggestions."""
 
 import copy
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtWidgets import QPushButton, QLabel, QTabWidget, QVBoxLayout, QWidget
+import math
+from PySide6.QtCore import QEasingCurve, QRectF, Qt, QTimer, QVariantAnimation
+from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPen
+from PySide6.QtWidgets import QPushButton, QLabel, QTabBar, QTabWidget, QVBoxLayout, QWidget
 from .tuning_ui import ToolDialog, CompareDialog
 from .comfort_ui import CurveEditor
 from .comfort import valid_points
 from .adaptive import CURVES
 from .easy_ui import search_key, EasyMixin
+
+
+class GlassTabBar(QTabBar):
+    """Animate the glass selection while preserving native tab input and accessibility."""
+
+    def __init__(self, preferences, parent):
+        super().__init__(parent)
+        self.preferences = preferences
+        self.previous_index = -1
+        self.origin = QRectF()
+        self.motion = QVariantAnimation(self)
+        self.motion.setDuration(240)
+        self.motion.setStartValue(0.0)
+        self.motion.setEndValue(1.0)
+        self.motion.setEasingCurve(QEasingCurve.Type.InOutCubic)
+        self.motion.valueChanged.connect(lambda _: self.update())
+        self.motion.finished.connect(self.update)
+        self.currentChanged.connect(self.move_selection)
+        self.setMouseTracking(True)
+        self.setElideMode(Qt.TextElideMode.ElideRight)
+
+    def pill(self, index):
+        return QRectF(self.tabRect(index)).adjusted(2.5, 2.5, -2.5, -3.5)
+
+    def selection_rect(self, index):
+        destination = self.pill(index)
+        if self.motion.state() != QVariantAnimation.State.Running:
+            return destination
+        progress = self.motion.currentValue()
+        center = self.origin.center() * (1 - progress) + destination.center() * progress
+        width = self.origin.width() * (1 - progress) + destination.width() * progress
+        travel = abs(self.origin.center().x() - destination.center().x())
+        width += min(28, travel * 0.28) * math.sin(math.pi * progress)
+        result = QRectF(0, 0, width, destination.height())
+        result.moveCenter(center)
+        return result
+
+    def move_selection(self, index):
+        previous, self.previous_index = self.previous_index, index
+        start = self.selection_rect(previous) if previous >= 0 else QRectF()
+        self.motion.stop()
+        if (
+            index >= 0
+            and start.isValid()
+            and self.isVisible()
+            and not self.preferences().get("reduce_motion", False)
+        ):
+            self.origin = start
+            self.motion.start()
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        hover = self.tabAt(self.mapFromGlobal(self.cursor().pos())) if self.underMouse() else -1
+        visible = [index for index in range(self.count()) if self.isTabVisible(index)]
+        for index in visible:
+            rect = self.pill(index)
+            radius = rect.height() / 2
+            base = QLinearGradient(rect.topLeft(), rect.bottomLeft())
+            base.setColorAt(0, QColor(150, 215, 255, 48 if index == hover else 27))
+            base.setColorAt(1, QColor(16, 48, 75, 100))
+            painter.setBrush(base)
+            painter.setPen(QPen(QColor(150, 215, 255, 130), 1))
+            painter.drawRoundedRect(rect, radius, radius)
+
+        selected = self.currentIndex()
+        if selected in visible:
+            lens = self.selection_rect(selected)
+            radius = lens.height() / 2
+            reflection = QLinearGradient(lens.topLeft(), lens.bottomLeft())
+            reflection.setColorAt(0, QColor(232, 251, 255, 218))
+            reflection.setColorAt(0.16, QColor(147, 222, 255, 122))
+            reflection.setColorAt(0.52, QColor(59, 168, 233, 86))
+            reflection.setColorAt(0.81, QColor(32, 107, 172, 125))
+            reflection.setColorAt(1, QColor(153, 226, 255, 188))
+            painter.setBrush(reflection)
+            painter.setPen(QPen(QColor(211, 246, 255, 205), 1.2))
+            painter.drawRoundedRect(lens, radius, radius)
+            highlight = QRectF(lens).adjusted(3, 2, -3, -lens.height() * 0.61)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(235, 251, 255, 42))
+            painter.drawRoundedRect(highlight, highlight.height() / 2, highlight.height() / 2)
+
+        for index in visible:
+            rect = self.pill(index)
+            if index == selected and self.hasFocus():
+                painter.setBrush(Qt.BrushStyle.NoBrush)
+                painter.setPen(QPen(QColor(235, 249, 255, 180), 1, Qt.PenStyle.DashLine))
+                focus = rect.adjusted(2, 2, -2, -2)
+                painter.drawRoundedRect(focus, focus.height() / 2, focus.height() / 2)
+            painter.setPen(QColor("#f5fbff" if self.isTabEnabled(index) else "#9bb6cc"))
+            label = self.fontMetrics().elidedText(
+                self.tabText(index), self.elideMode(), max(0, int(rect.width()) - 10)
+            )
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, label)
 
 
 class DisplaysDialog(ToolDialog):
@@ -458,21 +556,15 @@ class ReviewUiMixin:
         }
         tabs = QTabWidget()
         palette = self.engine.palette
-        glass = self.engine.theme == "glass"
-        fill = "rgba(10,35,60,45)" if glass else palette["card"]
-        ink = "#ffffff" if glass else palette["ink"]
-        border = "rgba(255,255,255,105)" if glass else "transparent"
-        hover = "rgba(255,255,255,60)" if glass else palette["line"]
-        selected = "rgba(90,170,255,85)" if glass else palette["accent"]
-        selected_border = "rgba(145,201,255,165)" if glass else "transparent"
+        if self.engine.theme == "glass":
+            tabs.setTabBar(GlassTabBar(lambda: self.engine.preferences, tabs))
         tabs.setStyleSheet(
             "QTabWidget::pane {border:0;background:transparent;}"
             "QTabBar {background:transparent;}"
-            f"QTabBar::tab {{background:{fill};color:{ink};border:1px solid {border};"
-            "border-radius:10px;margin:0 2px 3px;padding:7px 9px;}"
-            f"QTabBar::tab:hover {{background:{hover};}}"
-            f"QTabBar::tab:selected {{background:{selected};color:white;"
-            f"border-color:{selected_border};}}"
+            f"QTabBar::tab {{background:{palette['card']};color:{palette['ink']};"
+            "border:1px solid transparent;border-radius:10px;margin:0 2px 3px;padding:7px 10px;}"
+            f"QTabBar::tab:hover {{background:{palette['line']};}}"
+            f"QTabBar::tab:selected {{background:{palette['accent']};color:white;}}"
         )
         tabs.setUsesScrollButtons(True)
         pages = {key: Surface(self) for key in titles}
