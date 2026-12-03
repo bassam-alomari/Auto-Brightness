@@ -680,6 +680,7 @@ class Window(
         self.glass_refresh = QTimer(self)
         self.glass_refresh.setInterval(110)
         self.glass_moving = False
+        self.glass_still_frames = 0
         self.glass_refresh.timeout.connect(self.refresh_glass_frame)
         self.expanded = False
         self.restore_geometry = None
@@ -1690,11 +1691,20 @@ class Window(
             and not self.isMinimized()
         )
         if active:
-            self.glass_frame = sample_desktop(int(self.winId()))
+            frame = sample_desktop(int(self.winId()))
+            changed = frame != self.glass_frame
+            self.glass_still_frames = 0 if changed else min(3, self.glass_still_frames + 1)
+            interval = 220 if self.glass_still_frames >= 3 else 110
+            if self.glass_refresh.interval() != interval:
+                self.glass_refresh.setInterval(interval)
             if not self.glass_refresh.isActive():
                 self.glass_refresh.start()
+            if not changed:
+                return
+            self.glass_frame = frame
         else:
             self.glass_refresh.stop()
+            self.glass_still_frames = 0
             self.glass_frame = QImage()
         self.backdrop_available = not self.glass_frame.isNull()
         self.update()

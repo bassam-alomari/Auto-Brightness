@@ -130,6 +130,30 @@ class QtInterfaceTests(unittest.TestCase):
         self.assertTrue(self.window.testAttribute(Qt.WidgetAttribute.WA_TranslucentBackground))
         self.assertIsInstance(self.window.backdrop_available, bool)
 
+    def test_glass_waits_longer_and_skips_repaint_for_unchanged_background(self):
+        from PySide6.QtGui import QColor, QImage
+        from PySide6.QtWidgets import QApplication
+
+        self.window.change_theme("glass")
+        still = QImage(4, 4, QImage.Format.Format_RGB32)
+        still.fill(QColor("#505050"))
+        changed = still.copy()
+        changed.fill(QColor("#606060"))
+        samples = [still, still.copy(), still.copy(), still.copy(), changed]
+        with (
+            patch.object(QApplication, "platformName", return_value="windows"),
+            patch("room_brightness.qt_ui.sample_desktop", side_effect=samples),
+            patch.object(self.window, "update") as repaint,
+        ):
+            for _ in range(4):
+                self.window.refresh_glass_frame()
+            repaint.assert_called_once()
+            self.assertEqual(self.window.glass_refresh.interval(), 220)
+            self.window.refresh_glass_frame()
+            self.assertEqual(repaint.call_count, 2)
+            self.assertEqual(self.window.glass_refresh.interval(), 110)
+        self.window.glass_refresh.stop()
+
     def test_glass_tab_selection_moves_and_respects_reduce_motion(self):
         from room_brightness.review_ui import GlassTabBar
 
