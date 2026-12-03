@@ -13,6 +13,7 @@ def main():
         description="Local camera-based screen brightness for Windows."
     )
     parser.add_argument("--version", action="version", version=__version__)
+    parser.add_argument("--camera-worker", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--sample", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--meter", type=int, help=argparse.SUPPRESS)
     parser.add_argument(
@@ -27,6 +28,11 @@ def main():
     args = parser.parse_args()
     if os.name != "nt":
         parser.exit(1, "Auto Brightness requires Windows 10 or Windows 11.\n")
+    if args.camera_worker:
+        from .camera_worker import serve
+
+        serve()
+        return
     if args.list_cameras:
         from .devices import native_devices
 

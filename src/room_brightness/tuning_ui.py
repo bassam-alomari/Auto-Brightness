@@ -420,6 +420,7 @@ class PerformanceDialog(ToolDialog):
             stage: "—" if value is None else f"{value:.2f}"
             for stage, value in row["timing_ms"].items()
         }
+        first = row["first_change_ms"]
         self.values.setText(
             self.window.tr(
                 "App CPU: {cpu}%\nApp memory: {memory} MiB\nCompleted captures: {captures}\nCamera active: {camera_seconds}s\nCamera CPU total: {camera_cpu}s\nSession: {uptime}s",
@@ -427,9 +428,14 @@ class PerformanceDialog(ToolDialog):
             ).format(memory=memory, **{k: v for k, v in row.items() if k != "memory"})
             + "\n\n"
             + self.window.tr(
-                "Recent median time (ms)\nCamera request: {camera}\nDisplay read: {display_read}\nDecision: {decision}\nBrightness transition, including pacing: {display_ramp}",
-                "الزمن الوسيط للعمليات الأخيرة (مللي ثانية)\nطلب الكاميرا: {camera}\nقراءة سطوع الشاشة: {display_read}\nقرار السطوع: {decision}\nانتقال السطوع مع مهلة التدرّج: {display_ramp}",
+                "Recent median time (ms)\nCamera request: {camera}\nWait between camera readings: {pair_gap}\nDisplay read: {display_read}\nDecision: {decision}\nBrightness transition, including pacing: {display_ramp}",
+                "الزمن الوسيط للعمليات الأخيرة (مللي ثانية)\nطلب الكاميرا: {camera}\nالانتظار بين القراءتين: {pair_gap}\nقراءة سطوع الشاشة: {display_read}\nقرار السطوع: {decision}\nانتقال السطوع مع مهلة التدرّج: {display_ramp}",
             ).format(**timings)
+            + "\n"
+            + self.window.tr(
+                "Start to first confirmed automatic change: {value} ms",
+                "من التشغيل إلى أول تغيير تلقائي مؤكّد: {value} مللي ثانية",
+            ).format(value="—" if first is None else f"{first:.2f}")
         )
 
 

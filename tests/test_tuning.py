@@ -88,6 +88,7 @@ class TuningTests(unittest.TestCase):
             stats.timing_summary(),
             {
                 "camera": 20.0,
+                "pair_gap": None,
                 "display_read": None,
                 "decision": 2.0,
                 "display_ramp": None,

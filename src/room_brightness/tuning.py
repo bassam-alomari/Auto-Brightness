@@ -163,18 +163,37 @@ class Performance:
         self.captures = 0
         self._timings = {
             stage: deque(maxlen=60)
-            for stage in ("camera", "display_read", "decision", "display_ramp")
+            for stage in ("camera", "pair_gap", "display_read", "decision", "display_ramp")
         }
         self._timing_lock = Lock()
+        self._start_at = None
+        self._first_change_ms = None
 
     def measure(self, stage, operation, *args, **kwargs):
         started = time.perf_counter()
         try:
             return operation(*args, **kwargs)
         finally:
-            elapsed = (time.perf_counter() - started) * 1000
-            with self._timing_lock:
-                self._timings[stage].append(elapsed)
+            self.record(stage, time.perf_counter() - started)
+
+    def record(self, stage, seconds):
+        with self._timing_lock:
+            self._timings[stage].append(seconds * 1000)
+
+    def start_requested(self):
+        with self._timing_lock:
+            self._start_at = time.perf_counter()
+            self._first_change_ms = None
+
+    def confirmed_change(self):
+        with self._timing_lock:
+            if self._start_at is not None:
+                self._first_change_ms = round((time.perf_counter() - self._start_at) * 1000, 2)
+                self._start_at = None
+
+    def stop_requested(self):
+        with self._timing_lock:
+            self._start_at = None
 
     def timing_summary(self):
         with self._timing_lock:
@@ -202,6 +221,7 @@ class Performance:
             captures=self.captures,
             uptime=round(now - self.started),
             timing_ms=self.timing_summary(),
+            first_change_ms=self._first_change_ms,
         )
         self.samples.append(row)
         return row

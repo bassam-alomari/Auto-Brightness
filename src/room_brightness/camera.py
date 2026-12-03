@@ -144,31 +144,7 @@ def sample(
         if process.returncode:
             raise RuntimeError("Could not measure camera light: " + err.strip()[-300:])
         reading = json.loads(out)
-        if not isinstance(reading, dict) or not all(
-            type(reading.get(key)) in (int, float) and math.isfinite(reading[key])
-            for key in ("score", "level", "confidence")
-        ):
-            raise RuntimeError("Invalid camera measurement.")
-        if not 0 <= reading["confidence"] <= 1 or not 0 <= reading["level"] <= 255:
-            raise RuntimeError("Invalid camera measurement.")
-        zones = reading.get("zones", [])
-        if (
-            not isinstance(zones, list)
-            or len(zones) not in (0, 8)
-            or not all(type(value) in (int, float) and math.isfinite(value) for value in zones)
-        ):
-            raise RuntimeError("Invalid camera measurement zones.")
-        if "preview" in reading:
-            png = reading["preview"]
-            if not isinstance(png, str) or len(png) > 200000:
-                raise RuntimeError("Invalid camera preview.")
-            try:
-                decoded = base64.b64decode(png, validate=True)
-                if not decoded.startswith(b"\x89PNG\r\n\x1a\n"):
-                    raise ValueError("Not PNG")
-            except ValueError as exc:
-                raise RuntimeError("Invalid camera preview.") from exc
-        return reading
+        return validate_measurement(reading)
     finally:
         if process.poll() is None:
             process.kill()
@@ -176,3 +152,31 @@ def sample(
                 reader.join(2)
             else:
                 process.communicate()
+
+
+def validate_measurement(reading):
+    if not isinstance(reading, dict) or not all(
+        type(reading.get(key)) in (int, float) and math.isfinite(reading[key])
+        for key in ("score", "level", "confidence")
+    ):
+        raise RuntimeError("Invalid camera measurement.")
+    if not 0 <= reading["confidence"] <= 1 or not 0 <= reading["level"] <= 255:
+        raise RuntimeError("Invalid camera measurement.")
+    zones = reading.get("zones", [])
+    if (
+        not isinstance(zones, list)
+        or len(zones) not in (0, 8)
+        or not all(type(value) in (int, float) and math.isfinite(value) for value in zones)
+    ):
+        raise RuntimeError("Invalid camera measurement zones.")
+    if "preview" in reading:
+        png = reading["preview"]
+        if not isinstance(png, str) or len(png) > 200000:
+            raise RuntimeError("Invalid camera preview.")
+        try:
+            decoded = base64.b64decode(png, validate=True)
+            if not decoded.startswith(b"\x89PNG\r\n\x1a\n"):
+                raise ValueError("Not PNG")
+        except ValueError as exc:
+            raise RuntimeError("Invalid camera preview.") from exc
+    return reading

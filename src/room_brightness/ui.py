@@ -1,6 +1,7 @@
 """Bilingual desktop UI with guided setup and persistent user preferences."""
 
 import ctypes
+import os
 import queue
 import threading
 import tkinter as tk
@@ -727,6 +728,8 @@ class App:
             return
         if not self.persist():
             return
+        if hasattr(self, "performance"):
+            self.performance.start_requested()
         self.verify(start_after=True)
 
     def begin_pair_cycle(self):
@@ -770,9 +773,23 @@ class App:
                     return self.performance.measure(stage, operation, *args, **kwargs)
                 return operation(*args, **kwargs)
 
+            first_finished = getattr(self, "pair_first_finished", None)
+            if (
+                getattr(self, "pair_first", None) is not None
+                and first_finished is not None
+                and hasattr(self, "performance")
+            ):
+                self.performance.record("pair_gap", time.perf_counter() - first_finished)
+            capture = sample
+            if os.environ.get("AUTO_BRIGHTNESS_REUSE_CAMERA") == "1":
+                if getattr(self, "camera_worker", None) is None:
+                    from .camera_worker import CameraWorker
+
+                    self.camera_worker = CameraWorker()
+                capture = self.camera_worker.sample
             reading = execute(
                 "camera",
-                sample,
+                capture,
                 device["index"],
                 self.cancel,
                 preview=self.preview_enabled,
@@ -787,7 +804,7 @@ class App:
             if getattr(self.root, "qt_native", False):
                 first = getattr(self, "pair_first", None)
                 if first is None:
-                    return {"pair_half": reading}
+                    return {"pair_half": reading, "finished_at": time.perf_counter()}
                 from .metering import average_pair
 
                 reading = average_pair(first, reading)
@@ -814,6 +831,8 @@ class App:
                         if getattr(self.root, "qt_native", False):
 
                             def progress(value):
+                                if value != current and hasattr(self, "performance"):
+                                    self.performance.confirmed_change()
                                 self.controller.committed(value)
                                 self.events.put(("progress", value, None))
 
@@ -850,6 +869,8 @@ class App:
                                     break
                                 step = actual + (1 if wanted > actual else -1)
                                 confirmed = execute("display_ramp", set_checked, step)
+                                if confirmed != actual and hasattr(self, "performance"):
+                                    self.performance.confirmed_change()
                                 self.controller.committed(confirmed)
                                 if confirmed == actual:
                                     break  # A driver may quantize supported brightness levels.
@@ -886,6 +907,7 @@ class App:
                 return
             if result and "pair_half" in result:
                 self.pair_first = result["pair_half"]
+                self.pair_first_finished = result.get("finished_at")
                 remaining = max(
                     0, getattr(self, "pair_deadline", time.monotonic()) - time.monotonic()
                 )
@@ -918,6 +940,8 @@ class App:
         self.work(update, done, "control")
 
     def stop(self):
+        if hasattr(self, "performance"):
+            self.performance.stop_requested()
         if self.screen_timer is not None:
             self.root.after_cancel(self.screen_timer)
             self.screen_timer = None
@@ -933,6 +957,8 @@ class App:
     def finish_stop(self):
         if self.busy:
             return
+        if getattr(self, "camera_worker", None) is not None:
+            self.camera_worker.close()
         self.verified = False
         if self.restore.get() and self.original is not None:
             old, self.original = (self.original, None)
