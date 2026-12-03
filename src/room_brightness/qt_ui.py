@@ -328,8 +328,8 @@ class GlassPopupBackground(QWidget):
         painter.setClipPath(path)
         if not self.frame.isNull():
             painter.drawImage(QRectF(self.rect()), self.frame)
-        painter.fillPath(path, QColor(8, 28, 47, 95))
-        painter.strokePath(path, QPen(QColor(173, 224, 255, 120), 1))
+        painter.fillPath(path, QColor(24, 25, 29, 117))
+        painter.strokePath(path, QPen(QColor(241, 246, 251, 150), 1))
 
 
 class GlassMenu(QMenu):
@@ -360,7 +360,7 @@ class RoundedItemDelegate(QStyledItemDelegate):
             painter.setPen(Qt.PenStyle.NoPen)
             owner = getattr(self.parent().window(), "engine", None)
             painter.setBrush(
-                QColor(65, 151, 237, 55)
+                QColor(239, 244, 250, 56)
                 if owner is not None and owner.theme == "glass"
                 else option.palette.highlight()
             )
@@ -521,15 +521,15 @@ class Surface(QWidget):
         glass = self.window.engine.theme == "glass"
         if glass:
             wash = QLinearGradient(0, 0, self.width(), self.height())
-            wash.setColorAt(0, QColor(61, 133, 177, self.window.glass_alpha(7, 44)))
-            wash.setColorAt(0.48, QColor(16, 54, 91, self.window.glass_alpha(8, 48)))
-            wash.setColorAt(1, QColor(34, 102, 147, self.window.glass_alpha(7, 42)))
+            wash.setColorAt(0, QColor(250, 252, 255, self.window.glass_alpha(14, 46)))
+            wash.setColorAt(0.48, QColor(27, 28, 32, self.window.glass_alpha(7, 40)))
+            wash.setColorAt(1, QColor(228, 233, 242, self.window.glass_alpha(8, 29)))
             painter.fillPath(path, wash)
             rim = QLinearGradient(0, 0, self.width(), self.height())
-            rim.setColorAt(0, QColor(219, 246, 255, 176))
-            rim.setColorAt(0.45, QColor(127, 191, 231, 63))
-            rim.setColorAt(0.78, QColor(121, 178, 219, 32))
-            rim.setColorAt(1, QColor(135, 215, 255, 138))
+            rim.setColorAt(0, QColor(250, 252, 255, 174))
+            rim.setColorAt(0.45, QColor(235, 240, 247, 60))
+            rim.setColorAt(0.78, QColor(18, 19, 22, 58))
+            rim.setColorAt(1, QColor(235, 239, 247, 113))
             painter.setBrush(Qt.BrushStyle.NoBrush)
             painter.setPen(QPen(rim, 1.3))
             painter.drawPath(path)
@@ -702,15 +702,15 @@ class Window(
         ink = "#ffffff" if glass else e.palette["ink"]
         muted = "#deedfc" if glass else e.palette["muted"]
         fill = (
-            "qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 rgba(126,197,238,60),"
-            "stop:0.48 rgba(60,130,182,35),stop:1 rgba(83,162,211,42))"
+            "qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 rgba(250,252,255,67),"
+            "stop:0.38 rgba(236,239,244,25),stop:0.76 rgba(23,24,27,28),stop:1 rgba(241,244,249,54))"
             if glass
             else e.palette["tint"]
         )
-        border = "rgba(166,221,255,126)" if glass else e.palette["line"]
-        popup_bg = "rgba(20,35,50,65)" if glass else e.palette["card"]
+        border = "rgba(239,244,250,137)" if glass else e.palette["line"]
+        popup_bg = "rgba(26,27,31,75)" if glass else e.palette["card"]
         popup_ink = "#f5f5f7" if glass else e.palette["ink"]
-        popup_selection = "rgba(65,151,237,55)" if glass else e.palette["tint"]
+        popup_selection = "rgba(242,245,250,51)" if glass else e.palette["tint"]
         icons = "dark" if glass or dark_theme else "light"
         down = (Path(__file__).parent / f"down-{icons}.svg").as_posix()
         up = (Path(__file__).parent / f"up-{icons}.svg").as_posix()
@@ -729,7 +729,7 @@ class Window(
             QSpinBox::up-arrow {{ image: url("{up}"); width: 12px; height: 10px; }}
             QSpinBox::down-arrow {{ image: url("{down}"); width: 12px; height: 10px; }}
             QPushButton:hover {{ background: {"rgba(255,255,255,60)" if glass else e.palette["line"]}; }}
-            QPushButton#primary {{ background: {"rgba(90,170,255,35)" if glass else e.palette["accent"]}; color: white; border-color: {border}; }}
+            QPushButton#primary {{ background: {"rgba(246,248,252,54)" if glass else e.palette["accent"]}; color: white; border-color: {border}; }}
             QPushButton:disabled {{ color: {"#abc8df" if glass else e.palette["muted"]}; }}
             QComboBox QAbstractItemView {{ background: {popup_bg}; color: {popup_ink}; selection-background-color: {popup_selection}; selection-color: {popup_ink}; border: {"none" if glass else "1px solid " + border}; padding: 8px; border-radius: 22px; outline: 0; }}
             QMenu {{ background: {popup_bg}; color: {popup_ink}; border-radius: 14px; padding: 8px; }}
@@ -828,7 +828,7 @@ class Window(
         about.setObjectName("muted")
         if glass:
             about.setStyleSheet(
-                "background: rgba(8,25,52,125); border-radius: 12px; padding: 8px; color: white;"
+                "background: rgba(26,28,31,125); border-radius: 12px; padding: 8px; color: white;"
             )
         self.content_layout.addWidget(about)
         self.content_layout.addStretch()
@@ -1535,12 +1535,12 @@ class Window(
             painter.drawImage(QRectF(self.rect()), self.glass_frame)
             painter.restore()
         tint = self.glass_alpha(45, 145) if self.backdrop_available else self.glass_alpha(35, 105)
-        painter.fillPath(outline, QColor(7, 26, 46, tint))
+        painter.fillPath(outline, QColor(18, 19, 22, tint))
 
         rim = QLinearGradient(0, 0, width, height)
-        rim.setColorAt(0, QColor(193, 243, 255, 216))
-        rim.setColorAt(0.48, QColor(117, 191, 255, 100))
-        rim.setColorAt(1, QColor(107, 218, 255, 185))
+        rim.setColorAt(0, QColor(250, 253, 255, 220))
+        rim.setColorAt(0.48, QColor(209, 217, 228, 87))
+        rim.setColorAt(1, QColor(235, 240, 248, 170))
         edge = QPainterPath()
         edge.addRoundedRect(QRectF(self.rect()).adjusted(1, 1, -1, -1), 17, 17)
         painter.strokePath(edge, QPen(rim, 1.5))
