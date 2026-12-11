@@ -5,9 +5,13 @@ import shutil
 import subprocess
 import sys
 import importlib.metadata
+import tomllib
 import zipfile
 
 project = Path(__file__).resolve().parents[1]
+version = tomllib.loads(
+    (project / "pyproject.toml").read_text(encoding="utf-8")
+)["project"]["version"]
 subprocess.run([sys.executable, str(project / "packaging/check_install_core.py")], check=True)
 out = project / "dist"
 subprocess.run(
@@ -113,18 +117,19 @@ subprocess.run(
     ],
     check=True,
 )
-archive = out / "AutoBrightness-0.11.7-portable.zip"
+archive = out / f"AutoBrightness-{version}-portable.zip"
 with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as bundle:
     for file in app.rglob("*"):
         if file.is_file():
             bundle.write(file, file.relative_to(app))
 csc = Path(r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe")
+setup = out / f"AutoBrightness-{version}-Setup.exe"
 subprocess.run(
     [
         str(csc),
         "/nologo",
         "/target:winexe",
-        f"/out:{out / 'AutoBrightness-0.11.7-Setup.exe'}",
+        f"/out:{setup}",
         f"/win32icon:{project / 'src/room_brightness/app.ico'}",
         f"/resource:{archive},payload.zip",
         "/reference:System.Windows.Forms.dll",
@@ -136,3 +141,6 @@ subprocess.run(
     check=True,
 )
 print("Portable app and Windows installer built.")
+for artifact in (setup, archive):
+    size = artifact.stat().st_size
+    print(f"Package size: {artifact.name}: {size:,} bytes ({size / 1024 / 1024:.2f} MiB)")
