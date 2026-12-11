@@ -6,6 +6,7 @@ __pycache__/
 *.egg-info/
 build/
 dist/
+**/target/
 .ruff_cache/
 .pytest_cache/
 calibration.json
