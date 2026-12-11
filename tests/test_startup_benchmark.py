@@ -13,7 +13,11 @@ class StartupBenchmarkTests(unittest.TestCase):
             executable = Path(folder) / "AutoBrightness.exe"
             executable.touch()
             times = iter([0.0, 1.0, 3.0, 5.0, 9.0, 14.0])
-            runner = Mock(return_value=SimpleNamespace(returncode=0, stdout="Desktop smoke check passed", stderr=""))
+            runner = Mock(
+                return_value=SimpleNamespace(
+                    returncode=0, stdout="Desktop smoke check passed", stderr=""
+                )
+            )
 
             result = measure(executable, 3, runner=runner, clock=lambda: next(times))
 
