@@ -63,6 +63,14 @@ check = subprocess.run(
 )
 if check.returncode or "Desktop smoke check passed" not in check.stdout:
     raise RuntimeError("Standalone app smoke check failed: " + check.stdout + check.stderr)
+subprocess.run(
+    [
+        sys.executable,
+        str(project / "src/room_brightness/startup_benchmark.py"),
+        str(app / "AutoBrightness.exe"),
+    ],
+    check=True,
+)
 
 for name in ("RegisterInstall.ps1", "Uninstall.ps1", "Rollback.ps1"):
     shutil.copy2(project / "packaging" / name, app / name)
