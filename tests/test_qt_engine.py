@@ -134,7 +134,7 @@ class NativeEngineTests(unittest.TestCase):
 
         directory = Path(self.folder.name) / "already-migrated"
         directory.mkdir()
-        save_settings(directory, validate({"startup_defaults_revision": 1}))
+        save_settings(directory, validate({"startup_defaults_revision": 1, "startup": False}))
         scheduler = Scheduler()
         try:
             with (

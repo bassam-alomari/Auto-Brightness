@@ -137,6 +137,7 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
             except OSError as exc:
                 startup_error = str(exc)
         self.startup_choice = Value(startup.is_enabled())
+        startup_changed = self.preferences.get("startup") != self.startup_choice.get()
         self.preferences["startup"] = self.startup_choice.get()
         self.language_mode = Value(self.preferences["language"])
         self.status_title = Value("")
@@ -148,7 +149,7 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
         if discover:
             # Normal launches already have durable preferences. Avoid loading,
             # validating, and serializing the settings file again on every start.
-            if startup_migrated:
+            if startup_migrated or startup_changed:
                 self.persist()
             if startup_error:
                 self.error_details = startup_error
