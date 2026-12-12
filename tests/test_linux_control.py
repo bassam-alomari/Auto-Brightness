@@ -38,9 +38,7 @@ class LinuxBacklightTests(unittest.TestCase):
             result,
             {
                 "cameras": {"/dev/video0": {"readable": True, "writable": False}},
-                "backlights": {
-                    "/sys/class/backlight/panel0": {"readable": True, "writable": True}
-                },
+                "backlights": {"/sys/class/backlight/panel0": {"readable": True, "writable": True}},
             },
         )
 
