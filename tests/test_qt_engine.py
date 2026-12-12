@@ -127,6 +127,25 @@ class NativeEngineTests(unittest.TestCase):
         finally:
             scheduler.destroy()
 
+    def test_normal_launch_does_not_rewrite_unchanged_settings(self):
+        from room_brightness.qt_engine import Engine, Scheduler
+        from room_brightness.settings import save_settings, validate
+        from room_brightness import startup
+
+        directory = Path(self.folder.name) / "already-migrated"
+        directory.mkdir()
+        save_settings(directory, validate({"startup_defaults_revision": 1}))
+        scheduler = Scheduler()
+        try:
+            with (
+                patch.object(Engine, "persist", autospec=True) as persist,
+                patch.object(startup, "is_enabled", return_value=False),
+            ):
+                Engine(scheduler, discover=True, directory=directory)
+                persist.assert_not_called()
+        finally:
+            scheduler.destroy()
+
     def test_lock_cancels_work_and_unlock_resumes_only_after_all_reasons_clear(self):
         self.engine.running = True
         self.engine.session_pause("lock", True)

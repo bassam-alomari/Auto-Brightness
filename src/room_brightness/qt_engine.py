@@ -128,10 +128,12 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
         self.interval_battery = Value(self.preferences["interval_battery"])
         self.restore = Value(self.preferences["restore"])
         startup_error = None
+        startup_migrated = False
         if discover and self.preferences.get("startup_defaults_revision") != 1:
             try:
                 startup.set_enabled(True)
                 self.preferences["startup_defaults_revision"] = 1
+                startup_migrated = True
             except OSError as exc:
                 startup_error = str(exc)
         self.startup_choice = Value(startup.is_enabled())
@@ -144,7 +146,10 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
         self.poll_timer = scheduler.after(80, self.poll)
         self.environment_timer = scheduler.after(1500, self.sync_environment)
         if discover:
-            self.persist()
+            # Normal launches already have durable preferences. Avoid loading,
+            # validating, and serializing the settings file again on every start.
+            if startup_migrated:
+                self.persist()
             if startup_error:
                 self.error_details = startup_error
                 self.set_status("error", "startup_error")
