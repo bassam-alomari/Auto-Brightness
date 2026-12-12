@@ -4,7 +4,9 @@
 
 Install from source with `python -m pip install .` in a virtual environment, or
 download the wheel from the Linux preview workflow artifacts. List the available
-device paths with `room-brightness-linux --list`.
+device paths and basic read/write permissions with `room-brightness-linux --list`.
+This is a non-invasive permission check; it does not open the camera or change
+screen brightness, and it cannot confirm driver compatibility by itself.
 
 ```sh
 room-brightness-linux --camera /dev/video0 --backlight /sys/class/backlight/intel_backlight --check

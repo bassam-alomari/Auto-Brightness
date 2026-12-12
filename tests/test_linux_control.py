@@ -14,11 +14,36 @@ from room_brightness.linux_control import (
     main,
     run_session,
     trial_brightness,
+    device_permissions,
 )
 from room_brightness.settings import DEFAULTS
 
 
 class LinuxBacklightTests(unittest.TestCase):
+    def test_device_listing_reports_permissions_without_opening_hardware(self):
+        permissions = {
+            ("/dev/video0", 4): True,
+            ("/dev/video0", 2): False,
+            ("/sys/class/backlight/panel0/actual_brightness", 4): True,
+            ("/sys/class/backlight/panel0/brightness", 2): True,
+        }
+
+        result = device_permissions(
+            ["/dev/video0"],
+            ["/sys/class/backlight/panel0"],
+            access=lambda path, mode: permissions[(str(path), mode)],
+        )
+
+        self.assertEqual(
+            result,
+            {
+                "cameras": {"/dev/video0": {"readable": True, "writable": False}},
+                "backlights": {
+                    "/sys/class/backlight/panel0": {"readable": True, "writable": True}
+                },
+            },
+        )
+
     def test_restore_keeps_external_manual_adjustment(self):
         reading = {"level": 40, "confidence": 1, "score": 0}
         for final, expected in ((80, [80, 40]), (55, [80])):

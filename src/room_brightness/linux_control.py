@@ -2,6 +2,8 @@
 
 import argparse
 import json
+import os
+import posixpath
 from pathlib import Path
 import re
 import subprocess
@@ -401,6 +403,26 @@ def power_mode(root=Path("/sys/class/power_supply")):
     return "battery" if external and not any(external) else "ac"
 
 
+def device_permissions(cameras, backlights, *, access=os.access):
+    """Report basic device-node and sysfs permissions without opening hardware."""
+    return {
+        "cameras": {
+            str(path): {
+                "readable": bool(access(path, os.R_OK)),
+                "writable": bool(access(path, os.W_OK)),
+            }
+            for path in cameras
+        },
+        "backlights": {
+            str(path): {
+                "readable": bool(access(posixpath.join(str(path), "actual_brightness"), os.R_OK)),
+                "writable": bool(access(posixpath.join(str(path), "brightness"), os.W_OK)),
+            }
+            for path in backlights
+        },
+    }
+
+
 def trial_brightness(device, target, keep, stop, wake, on_applied, seconds=8):
     original, maximum = device.native_levels()
     if not 0 <= original <= maximum or maximum < 1 or not 1 <= target <= 100:
@@ -495,12 +517,16 @@ def main(argv=None):
     if not sys.platform.startswith("linux"):
         parser.error("This entry point requires Linux.")
     if options.list:
+        cameras = sorted(str(p) for p in Path("/dev/v4l/by-id").glob("*") if p.exists())
+        if not cameras:
+            cameras = sorted(str(p) for p in Path("/dev").glob("video[0-9]*"))
+        backlights = sorted(str(p) for p in Path("/sys/class/backlight").glob("*"))
         print(
             json.dumps(
                 {
-                    "cameras": sorted(str(p) for p in Path("/dev/v4l/by-id").glob("*"))
-                    or sorted(str(p) for p in Path("/dev").glob("video[0-9]*")),
-                    "backlights": sorted(str(p) for p in Path("/sys/class/backlight").glob("*")),
+                    "cameras": cameras,
+                    "backlights": backlights,
+                    "access": device_permissions(cameras, backlights),
                 },
                 indent=2,
             )
