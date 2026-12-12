@@ -17,4 +17,9 @@ jobs:
       - run: python -m ruff check src tests
       - run: python -m ruff format --check src tests
       - run: python -m unittest discover -s tests -v
+      - name: Check Qt keyboard accessibility at 150% scale
+        if: matrix.python-version == '3.12'
+        env:
+          QT_SCALE_FACTOR: '1.5'
+        run: python -m unittest tests.test_qt_ui.QtInterfaceTests.test_accessible_controls_keep_names_and_keyboard_focus_in_both_languages -v
       - run: python -m build

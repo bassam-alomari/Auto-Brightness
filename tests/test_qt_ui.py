@@ -465,6 +465,40 @@ class QtInterfaceTests(unittest.TestCase):
         self.window.change_language("en")
         self.assertTrue(self.window.metric_label.alignment() & Qt.AlignmentFlag.AlignLeft)
 
+    def test_accessible_controls_keep_names_and_keyboard_focus_in_both_languages(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtWidgets import (
+            QAbstractButton,
+            QComboBox,
+            QPlainTextEdit,
+            QSlider,
+            QSpinBox,
+            QTimeEdit,
+            QWidget,
+        )
+
+        control_types = (
+            QAbstractButton,
+            QComboBox,
+            QPlainTextEdit,
+            QSlider,
+            QSpinBox,
+            QTimeEdit,
+        )
+        for language in ("en", "ar"):
+            self.window.change_language(language)
+            self.qt.processEvents()
+            controls = [
+                child
+                for child in self.window.findChildren(QWidget)
+                if isinstance(child, control_types)
+            ]
+            self.assertTrue(controls)
+            for control in controls:
+                with self.subTest(language=language, control=type(control).__name__):
+                    self.assertTrue(control.accessibleName().strip())
+                    self.assertNotEqual(control.focusPolicy(), Qt.FocusPolicy.NoFocus)
+
     def test_wheel_does_not_modify_preferences_or_brightness(self):
         from PySide6.QtCore import QPoint, QPointF, Qt
         from PySide6.QtGui import QWheelEvent
