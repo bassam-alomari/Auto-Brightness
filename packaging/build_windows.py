@@ -56,6 +56,13 @@ subprocess.run(
     check=True,
 )
 app = out / "AutoBrightness"
+from room_brightness.package_prune import prune_qt_translations
+
+removed_translation_bytes = prune_qt_translations(app)
+print(
+    "Removed unused Qt translation catalogs: "
+    f"{removed_translation_bytes:,} bytes ({removed_translation_bytes / 1024 / 1024:.2f} MiB)"
+)
 # Qt uses the unversioned ICU APIs supplied by Windows. A versioned ICU from
 # an unrelated build-tool PATH must not shadow the Windows system library.
 for name in ("icuuc.dll", "icudt78.dll"):
