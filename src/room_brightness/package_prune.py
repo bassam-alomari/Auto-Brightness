@@ -18,8 +18,6 @@ def prune_qt_translations(package_dir):
         directory = package_dir / relative
         if not directory.is_dir():
             continue
-        removed_bytes += sum(
-            item.stat().st_size for item in directory.rglob("*") if item.is_file()
-        )
+        removed_bytes += sum(item.stat().st_size for item in directory.rglob("*") if item.is_file())
         shutil.rmtree(directory)
     return removed_bytes
