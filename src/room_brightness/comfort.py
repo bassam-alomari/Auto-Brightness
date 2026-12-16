@@ -62,7 +62,11 @@ class Stability:
             self.reason = "deadband"
             return current
         if abs(wanted - current) >= 15:
-            if self.pending is not None and abs(wanted - self.pending) <= 8:
+            if (
+                self.pending is not None
+                and abs(wanted - self.pending) <= 8
+                and (wanted > current) == (self.pending > current)
+            ):
                 self.count += 1
             else:
                 self.count = 1
