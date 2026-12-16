@@ -29,6 +29,7 @@ CURVES = {
     "smooth": ("Smooth", "ناعم", [(12, 0), (24, 50), (40, 100)]),
     "gentle": ("Gentle", "هادئ", [(12, 0), (21, 30), (28, 50), (45, 100)]),
     "responsive": ("Responsive", "سريع الاستجابة", [(12, 0), (18, 55), (24, 80), (30, 100)]),
+    "steady": ("Steady room light", "إضاءة غرفة ثابتة", [(12, 0), (19, 20), (27, 50), (42, 100)]),
     "night": ("Night comfort", "راحة ليلية", [(12, 0), (21, 20), (28, 35), (40, 60), (65, 100)]),
     "day": ("Daylight", "نهاري", [(12, 0), (18, 60), (25, 85), (30, 100)]),
     "balanced": ("Balanced", "متوازن", [(12, 0), (21, 40), (28, 65), (36, 100)]),
@@ -49,7 +50,8 @@ def valid_light_range(values):
 def image_target(level, low, high, curve="custom", light_range=None):
     """User-defined image curve with smooth interpolation through exact knots."""
     source = CURVES.get(curve, CURVES["custom"])[2]
-    if curve != "custom":
+    # Steady uses its full camera range to distribute changes over more light levels.
+    if curve not in ("custom", "steady"):
         scale = min(0.5, 18 / (source[-1][0] - 12))
         source = [(12 + (x - 12) * scale, y) for x, y in source]
     if valid_light_range(light_range):
