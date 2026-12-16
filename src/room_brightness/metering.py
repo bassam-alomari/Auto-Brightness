@@ -7,8 +7,10 @@ def analyze_frame(gray, exposure=None):
     import numpy as np
 
     image = np.asarray(gray, dtype=np.float32)
-    if image.ndim != 2 or not image.size:
-        raise ValueError("Expected a grayscale frame.")
+    if image.ndim != 2 or min(image.shape) < 3:
+        raise ValueError("Expected a grayscale frame at least 3 by 3 pixels.")
+    if not np.isfinite(image).all():
+        raise ValueError("Expected finite grayscale pixel values.")
     rows, columns = np.array_split(image, 3, axis=0), 3
     zones = []
     for y, row in enumerate(rows):
