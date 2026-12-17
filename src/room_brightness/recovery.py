@@ -183,4 +183,7 @@ def diagnostic_report(engine, version, now=None):
             for row in list(engine.history)[-60:]
         ],
     }
+    performance = getattr(engine, "performance", None)
+    if performance is not None:
+        report["stage_median_ms"] = performance.timing_summary()
     return report
