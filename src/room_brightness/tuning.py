@@ -202,6 +202,14 @@ class Performance:
             stage: round(median(values), 2) if values else None for stage, values in samples.items()
         }
 
+    def timing_p95(self):
+        with self._timing_lock:
+            samples = {stage: sorted(values) for stage, values in self._timings.items()}
+        return {
+            stage: round(values[math.ceil(0.95 * len(values)) - 1], 2) if values else None
+            for stage, values in samples.items()
+        }
+
     def capture(self, reading):
         for key, attr in (("camera_seconds", "camera_seconds"), ("camera_cpu", "camera_cpu")):
             value = reading.get(key, 0)
