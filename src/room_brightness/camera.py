@@ -71,7 +71,8 @@ def camera_sample(index: int | str, preview=False, region=None, protection=False
         reading["illumination_level"] = values[-1]["illumination_level"]
         reading["visible_fraction"] = values[-1]["visible_fraction"]
         gain = cap.get(cv2.CAP_PROP_GAIN)
-        reading["gain"] = gain if math.isfinite(gain) and gain >= 0 else None
+        if reading.get("gain") is None and math.isfinite(gain) and gain >= 0:
+            reading["gain"] = gain
         reading["camera_seconds"] = time.monotonic() - opened_at
         reading["camera_cpu"] = time.process_time() - cpu_started
         if preview:

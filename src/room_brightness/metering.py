@@ -75,6 +75,7 @@ def combine_frames(frames):
         exposure=float(np.median([frame["exposure"] for frame in frames]))
         if all(frame["exposure"] is not None for frame in frames)
         else None,
+        gain=float(np.median(gains)) if all(value is not None for value in gains) else None,
         exposure_corrected=all(frame["exposure"] is not None for frame in frames),
         zones=np.median([frame["zones"] for frame in frames], axis=0).tolist(),
     )
