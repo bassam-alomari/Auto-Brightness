@@ -27,6 +27,24 @@ Tests use synthetic images and mock hardware/registry access. Run these checks o
 
 Record failed checks as well as successful ones. Restore brightness manually if restoration cannot be confirmed.
 
+### Compare camera curves
+
+With room lighting fixed, alternate between a white page and a dark page ten
+times. Record unexpected automatic writes and the largest change. Repeat with
+screen content fixed and switch a room lamp on and off. Record time to the
+first verified change and time to settle. Repeat each run with the same camera,
+display, comfort limits, theme and power mode before comparing curves.
+
+Export a local diagnostics report (or extract diagnostics.json from the problem
+bundle) and compare recent readings without opening the camera or writing to a
+display:
+
+    python -m room_brightness --compare-curve diagnostics.json steady
+
+The candidate column is the raw curve target. The recorded target may include
+runtime protections. Use the comparison to inspect sensitivity, then use the
+physical run to check the effect of those protections.
+
 
 ## Linux preview
 
