@@ -141,6 +141,39 @@ def error_category(operation, message):
     return "display_control_failed"
 
 
+def compare_curve(report, curve):
+    """Compare exported targets with a candidate curve before runtime guards."""
+    from .adaptive import CURVES, image_target
+
+    if curve not in CURVES or curve == "custom":
+        raise ValueError("Choose a built-in comparison curve.")
+    if not isinstance(report, dict) or report.get("app") != "Auto Brightness":
+        raise ValueError("Choose an Auto Brightness diagnostics report.")
+    control, readings = report.get("control"), report.get("readings")
+    if not isinstance(control, dict) or not isinstance(readings, list):
+        raise ValueError("Expected report control settings and readings.")
+    low, high = control.get("low"), control.get("high")
+    if type(low) is not int or type(high) is not int or not 0 <= low <= high <= 100:
+        raise ValueError("Invalid brightness bounds in report.")
+    rows = []
+    for reading in readings[-60:]:
+        if not isinstance(reading, dict):
+            raise ValueError("Invalid reading in report.")
+        image, target = reading.get("image"), reading.get("target")
+        if type(image) not in (int, float) or not 0 <= image <= 255:
+            raise ValueError("Invalid camera level in report.")
+        if type(target) not in (int, float) or not 0 <= target <= 100:
+            raise ValueError("Invalid recorded target in report.")
+        rows.append(
+            {
+                "image": image,
+                "recorded_target": target,
+                "candidate_before_guards": image_target(image, low, high, curve),
+            }
+        )
+    return rows
+
+
 def diagnostic_report(engine, version, now=None):
     now = time.monotonic() if now is None else now
     preferences = engine.preferences
