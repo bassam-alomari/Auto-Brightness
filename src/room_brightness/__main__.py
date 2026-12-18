@@ -25,7 +25,27 @@ def main():
     parser.add_argument("--protection", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--region", default="0,0,1,1", help=argparse.SUPPRESS)
     parser.add_argument("--camera-identity-json", help=argparse.SUPPRESS)
+    parser.add_argument(
+        "--compare-curve",
+        nargs=2,
+        metavar=("REPORT", "PRESET"),
+        help="Compare a saved diagnostic report against a built-in brightness curve.",
+    )
     args = parser.parse_args()
+    if args.compare_curve:
+        from pathlib import Path
+        from .recovery import compare_curve
+
+        path, curve = args.compare_curve
+        try:
+            with Path(path).open("rb") as report:
+                data = report.read(262145)
+            if len(data) > 262144:
+                raise ValueError("Diagnostics report exceeds 256 KiB.")
+            print(json.dumps(compare_curve(json.loads(data.decode("utf-8-sig")), curve), indent=2))
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
+        return
     if os.name != "nt":
         parser.exit(1, "Auto Brightness requires Windows 10 or Windows 11.\n")
     if args.camera_worker:
