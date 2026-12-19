@@ -177,8 +177,12 @@ class Performance:
             self.record(stage, time.perf_counter() - started)
 
     def record(self, stage, seconds):
-        with self._timing_lock:
-            self._timings[stage].append(seconds * 1000)
+        if type(seconds) not in (int, float) or not math.isfinite(seconds) or seconds < 0:
+            return
+        milliseconds = seconds * 1000
+        if math.isfinite(milliseconds):
+            with self._timing_lock:
+                self._timings[stage].append(milliseconds)
 
     def start_requested(self):
         with self._timing_lock:
