@@ -62,7 +62,10 @@ Requires a supported Windows internal CIM display or external DDC/CI display. WM
 
 ## Curves
 
-Ten persistent presets update both the controller and preview. Your curve is the default: ≤12/255 maps to your floor, 15 to 50%, 20 to 70%, 25 to 90%, and ≥27 to 100%, clamped to the configured limits. Smooth interpolation joins these points.
+Your curve is the default. It maps 12/255 and below to your floor, then
+15 to 12%, 18 to 20%, 20 to 70%, 25 to 90%, and 27 to the configured
+maximum. Targets respect your comfort range. Choose **Steady room light** to
+spread changes over a wider range (12–42) and reduce sensitivity near 18–20.
 
 Additional presets: Linear, Smooth, Gentle, Responsive, Night comfort, Daylight, Balanced, High contrast and Battery saver. These use more sensitive image ranges. Raise the configured maximum to 100% to allow a 100% target.
 
