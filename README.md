@@ -1,5 +1,8 @@
 # Auto Brightness
 
+[Download the latest stable Windows version](https://github.com/bassam-alomari/Auto-Brightness/releases/latest).
+Choose the Windows installer or portable ZIP from the release assets.
+
 ### Experimental Linux preview
 
 Install from source with `python -m pip install .` in a virtual environment, or
@@ -106,7 +109,7 @@ The camera is cancelled on Windows lock/suspend and restarted after unlock/resum
 
 ## Standalone installation
 
-Download `AutoBrightness-0.9.0-Setup.exe` from the release assets, close any running copy using Exit, and run the installer. It installs under your current account without Python or administrator privileges and creates Desktop and Start menu shortcuts. Remove it through Windows Installed apps; personal preferences are preserved. A portable ZIP is also available: extract it and open `AutoBrightness.exe`.
+Download the Windows `*-Setup.exe` from the latest stable release assets, close any running copy using Exit, and run the installer. It installs under your current account without Python or administrator privileges and creates Desktop and Start menu shortcuts. Remove it through Windows Installed apps; personal preferences are preserved. A portable ZIP is also available: extract it and open `AutoBrightness.exe`.
 
 For developers: `python -m pip install -e ".[windows-build]"` then `python packaging/build_windows.py` on Windows with Python 3.12 x64 builds both packages. The Windows installer workflow also builds them when run manually or on a version tag.
 
