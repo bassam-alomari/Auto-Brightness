@@ -116,7 +116,7 @@ class MultiDisplayTests(unittest.TestCase):
 
     def test_independent_targets_manual_priority_and_restoration(self):
         self.run_cycle()
-        self.assertEqual(self.controls["a"].current, 70)
+        self.assertEqual(self.controls["a"].current, 35)
         self.assertEqual(self.controls["b"].current, 30)
         self.controls["a"].current = 42
         self.run_cycle(1)

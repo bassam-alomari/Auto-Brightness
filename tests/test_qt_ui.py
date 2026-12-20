@@ -1113,14 +1113,18 @@ class QtInterfaceTests(unittest.TestCase):
             network.assert_not_called()
 
     def test_numeric_decision_explains_raw_target_and_held_brightness(self):
-        self.engine.last_meter = dict(level=20, target=60, current=60, quality=1)
+        self.window.change_language("en")
+        self.engine.last_meter = dict(
+            level=20, target=60, current=60, quality=1, reason="manual_hold"
+        )
         self.engine.display_value.set("60")
         values = self.engine.decision_values()
-        self.assertEqual(values["raw"], 70)
+        self.assertEqual(values["raw"], 35)
         self.assertEqual(values["target"], 60)
         self.window.update_values()
-        self.assertIn("70", self.window.decision_label.text())
+        self.assertIn("35", self.window.decision_label.text())
         self.assertIn("60", self.window.decision_label.text())
+        self.assertIn("Keeping your manual brightness.", self.window.decision_label.text())
 
     def test_trial_exit_reverts_before_normal_shutdown(self):
         import copy
