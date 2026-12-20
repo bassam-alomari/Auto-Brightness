@@ -1,3 +1,13 @@
+# 0.11.8
+
+- Add the Steady room light preset for more gradual camera-based brightness changes.
+- Confirm large changes in the same direction and reject invalid camera frames.
+- Preserve measured camera gain across capture bursts.
+- Export median and p95 stage timings, and discard invalid timing samples.
+- Compare saved diagnostics against a brightness preset offline with --compare-curve.
+- Document repeatable hardware checks and update the English and Arabic download and curve guides.
+
+
 # 0.11.7
 
 - Start the first automatic camera reading immediately after display verification while preserving paired measurements.
