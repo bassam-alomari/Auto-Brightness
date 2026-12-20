@@ -14,7 +14,12 @@ LEGACY_DEFAULT_POINTS = [[12, 0], [15, 50], [20, 70], [25, 90], [27, 100]]
 
 def load_curve_points(points):
     normalized = [list(point) for point in points]
-    return copy.deepcopy(DEFAULT_POINTS) if normalized == LEGACY_DEFAULT_POINTS else normalized
+    if normalized in (
+        LEGACY_DEFAULT_POINTS,
+        [[12, 0], [15, 12], [18, 20], [20, 70], [25, 90], [27, 100]],
+    ):
+        return copy.deepcopy(DEFAULT_POINTS)
+    return normalized
 
 
 DEFAULTS = {

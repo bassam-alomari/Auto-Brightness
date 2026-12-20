@@ -2,7 +2,7 @@
 
 import math
 
-DEFAULT_POINTS = [[12, 0], [15, 12], [18, 20], [20, 70], [25, 90], [27, 100]]
+DEFAULT_POINTS = [[12, 0], [15, 12], [18, 20], [20, 35], [25, 65], [27, 80], [32, 100]]
 
 
 def valid_points(points):

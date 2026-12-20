@@ -44,13 +44,13 @@ class ComfortTests(unittest.TestCase):
         self.assertEqual(guard.decide(dict(confidence=1), 90, 50), 50)
 
     def test_learned_point_preserves_order_and_rejects_reversal(self):
-        points = learned_points(DEFAULT_POINTS, 18, 60)
-        self.assertIn([18, 60], points)
+        points = learned_points(DEFAULT_POINTS, 18, 30)
+        self.assertIn([18, 30], points)
         self.assertTrue(valid_points(points))
         self.assertEqual(
-            DEFAULT_POINTS, [[12, 0], [15, 12], [18, 20], [20, 70], [25, 90], [27, 100]]
+            DEFAULT_POINTS, [[12, 0], [15, 12], [18, 20], [20, 35], [25, 65], [27, 80], [32, 100]]
         )
-        for level, value in ((12, 30), (27, 80), (18, 95)):
+        for level, value in ((12, 30), (32, 80), (18, 95)):
             with self.assertRaises(ValueError):
                 learned_points(DEFAULT_POINTS, level, value)
 
@@ -104,4 +104,4 @@ class ComfortTests(unittest.TestCase):
         self.assertEqual(controller.update(dict(level=25, confidence=1), 50, 0), 50)
         self.assertEqual(controller.update(dict(level=25, confidence=0.1), 50, 1), 50)
         self.assertEqual(controller.update(dict(level=25, confidence=1), 50, 2), 50)
-        self.assertEqual(controller.update(dict(level=25, confidence=1), 50, 3), 90)
+        self.assertEqual(controller.update(dict(level=25, confidence=1), 50, 3), 65)

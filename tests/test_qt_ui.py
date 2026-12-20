@@ -635,7 +635,7 @@ class QtInterfaceTests(unittest.TestCase):
             patch("room_brightness.camera.sample") as sample,
         ):
             dialog = CurvePreview(self.window)
-            for reading, expected in ((15, 12), (20, 70), (25, 80), (27, 80)):
+            for reading, expected in ((15, 12), (20, 35), (25, 65), (27, 80)):
                 dialog.input.setValue(reading)
                 self.assertEqual(dialog.target_value, expected)
             write.assert_not_called()

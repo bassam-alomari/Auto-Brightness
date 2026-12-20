@@ -63,7 +63,7 @@ Requires a supported Windows internal CIM display or external DDC/CI display. WM
 ## Curves
 
 Your curve is the default. It maps 12/255 and below to your floor, then
-15 to 12%, 18 to 20%, 20 to 70%, 25 to 90%, and 27 to the configured
+15 to 12%, 18 to 20%, 20 to 35%, 25 to 65%, 27 to 80%, and 32 to the configured
 maximum. Targets respect your comfort range. Choose **Steady room light** to
 spread changes over a wider range (12–42) and reduce sensitivity near 18–20.
 
