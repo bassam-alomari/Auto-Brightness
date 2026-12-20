@@ -1,3 +1,8 @@
+# 0.11.9
+
+- Smooth the default camera brightness curve in dim rooms and migrate unchanged older defaults.
+- Explain the last brightness decision in the dashboard and include the reason in local diagnostics.
+
 # 0.11.8
 
 - Add the Steady room light preset for more gradual camera-based brightness changes.
