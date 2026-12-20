@@ -1415,12 +1415,16 @@ class Window(
                 )
             for widget in (self.trial_keep, self.trial_revert):
                 widget.setEnabled(not e.trial_ending)
+            from .recovery import DECISION_REASONS, decision_reason
+
             decision = e.decision_values()
+            reason = DECISION_REASONS.get(decision_reason(e.last_meter))
             self.decision_label.setText(
                 self.tr(
                     "Last image: {image}/255 · Curve: {raw}% · After guards: {target}% · Screen: {current}%",
                     "آخر صورة: {image}/255 · المنحنى: {raw}% · بعد الحماية: {target}% · الشاشة: {current}%",
                 ).format(**decision)
+                + ("\n" + self.tr(*reason) if reason else "")
                 if decision
                 else ""
             )

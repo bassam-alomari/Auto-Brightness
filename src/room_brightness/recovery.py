@@ -8,6 +8,24 @@ import uuid
 import time
 
 KEEP_BACKUPS = 10
+DECISION_REASONS = {
+    "image_curve": ("Following the brightness curve.", "السطوع يتبع المنحنى."),
+    "manual_hold": ("Keeping your manual brightness.", "السطوع ثابت على اختيارك اليدوي."),
+    "deadband": ("The change was too small to apply.", "التغيّر صغير، فبقي السطوع ثابتًا."),
+    "uncertain": ("Waiting for a reliable reading.", "بانتظار قراءة موثوقة."),
+    "transient": ("The two light readings differed.", "اختلفت قراءتا الإضاءة."),
+    "confirming_change": ("Confirming a large change.", "جارٍ تأكيد تغيّر كبير في الإضاءة."),
+    "exposure_settling": (
+        "Waiting for camera exposure to settle.",
+        "بانتظار استقرار تعريض الكاميرا.",
+    ),
+    "possible_cover": ("The camera may be covered.", "قد تكون الكاميرا مغطّاة."),
+}
+
+
+def decision_reason(meter):
+    reason = (meter or {}).get("reason")
+    return reason if isinstance(reason, str) and reason in DECISION_REASONS else "unknown"
 
 
 def write_atomic(path, text):
@@ -212,6 +230,7 @@ def diagnostic_report(engine, version, now=None):
                 "image": round(row[1], 2),
                 "target": row[2],
                 "screen": row[3],
+                "reason": decision_reason({"reason": row[4]}) if len(row) > 4 else "unknown",
             }
             for row in list(engine.history)[-60:]
         ],

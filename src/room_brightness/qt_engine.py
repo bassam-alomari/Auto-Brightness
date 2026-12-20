@@ -223,12 +223,15 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
 
     def update_meter(self):
         if self.last_meter:
+            from .recovery import decision_reason
+
             self.history.append(
                 (
                     time.monotonic(),
                     self.last_meter["level"],
                     self.last_meter["target"],
                     self.last_meter["current"],
+                    decision_reason(self.last_meter),
                 )
             )
             self.diagnostic = self.last_meter.get("reason", "image_curve")
