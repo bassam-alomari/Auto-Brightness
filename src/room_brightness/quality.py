@@ -158,6 +158,7 @@ class MultiDisplays:
             control = factory(identity)
             try:
                 current = control.read()
+                record["failures"] = 0
                 if record["controller"] is None:
                     record["original"] = control.verify()
                     record["controller"] = AdaptiveController(mapping="image", expected=current)
@@ -204,6 +205,8 @@ class MultiDisplays:
                 from .recovery import error_category
 
                 category = error_category("control", error)
+                record["failures"] = record.get("failures", 0) + 1
+                delay = min(60, 5 * 2 ** min(record["failures"] - 1, 4))
                 record["retry"] = (
                     math.inf
                     if category
@@ -212,9 +215,13 @@ class MultiDisplays:
                         "brightness_verification_failed",
                         "brightness_restore_failed",
                     )
-                    else now + 10
+                    else now + delay
                 )
-                self.status[identity] = dict(state=category)
+                self.status[identity] = dict(
+                    state=category,
+                    waiting_for_display=math.isfinite(record["retry"]),
+                    retry_at=record["retry"] if math.isfinite(record["retry"]) else None,
+                )
 
     def restore(self, enabled, cancel=None, factory=DisplayControl):
         results = {}

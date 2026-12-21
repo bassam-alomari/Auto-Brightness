@@ -292,7 +292,13 @@ class QuickPanel(ToolDialog):
                 time=f"{seconds // 60}:{seconds % 60:02}"
             )
         else:
-            message = ""
+            display = self.displays[index] if 0 <= index < len(self.displays) else None
+            status = self.engine.secondary_displays.status.get(display["id"], {}) if display else {}
+            message = (
+                self.window.tr("Waiting for the selected display", "بانتظار الشاشة المحددة")
+                if status.get("waiting_for_display")
+                else ""
+            )
         self.hold_status.setText(message)
 
     def pause_for(self, index):
