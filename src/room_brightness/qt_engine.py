@@ -542,13 +542,13 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
                 self.devices = devices
                 self.choose_device(chosen)
                 self.cancel.clear()
-                self.begin_pair_cycle()
+                self.begin_pair_cycle(immediate=True)
             else:
-                self.schedule_retry()
+                self.schedule_retry(disconnected=True)
 
         self.work(ui.list_devices, done, "retry_devices")
 
-    def schedule_retry(self):
+    def schedule_retry(self, *, disconnected=False):
         self.retry_attempt += 1
         delay = min(60, 5 * 2 ** min(self.retry_attempt - 1, 4))
         if self.timer is not None:
@@ -556,11 +556,17 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
         self.timer = self.root.after(delay * 1000, self.retry_camera)
         self.diagnostic = "camera_retry"
         self.status_title.set(self.t("watching"))
-        self.status.set(
-            "الكاميرا مشغولة أو غير متاحة. سيُعاد الفحص بعد " + str(delay) + " ثانية."
-            if self.language == "ar"
-            else f"Camera busy or unavailable. Retrying in {delay} seconds."
-        )
+        if disconnected:
+            message = (
+                f"The selected camera is disconnected. Brightness held. Retrying in {delay}s.",
+                f"الكاميرا المحددة مفصولة. السطوع ثابت. إعادة المحاولة بعد {delay} ثانية.",
+            )
+        else:
+            message = (
+                f"Camera unavailable or in use. Brightness held. Retrying in {delay}s.",
+                f"الكاميرا غير متاحة أو قيد الاستخدام. السطوع ثابت. إعادة المحاولة بعد {delay} ثانية.",
+            )
+        self.status.set(message[self.language == "ar"])
 
     def handle_error(self, operation, error):
         if operation == "test":
