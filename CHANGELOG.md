@@ -1,3 +1,12 @@
+# 0.11.11
+
+- Add Windows light sensor detection, lux readings, and optional camera-free control in Settings.
+- Let users choose a brightness hold duration and resume each display individually from the Windows tray.
+- Add a dark-page and white-page camera reflection check to quick calibration.
+- Show when individual displays are waiting to reconnect and space out retries for unresponsive displays.
+- Space out repeated camera retries during calls and allow a manual retry from the tray.
+- Add a copyable, read-only Linux display diagnostic with DDC/CI and device-access details.
+
 # 0.11.10
 
 - Hold brightness when the camera is unavailable and retry with a fresh reading. Report a disconnected camera separately.
