@@ -199,15 +199,18 @@ class CompareDialog(ToolDialog):
 
 
 class CalibrationDialog(ToolDialog):
+    stages = (("Dim", "خافتة"), ("Medium", "متوسطة"), ("Bright", "قوية"))
+    title = ("Guided calibration", "المعايرة الموجّهة")
+
     def __init__(self, window):
-        super().__init__(window, ("Guided calibration", "المعايرة الموجّهة"))
+        super().__init__(window, self.title)
         from .qt_ui import NoWheelSpinBox
 
         self.rows = []
         self.reading = None
         self.text(
-            "Arrange dim, medium, then bright room lighting. Capture each reading and choose a comfortable brightness. This tool does not adjust the screen; use Windows brightness to find your preference. Keep camera position and metering options unchanged.",
-            "جهّز إضاءة خافتة، ثم متوسطة، ثم قوية. التقط كل قراءة واختر السطوع المريح. لا تغيّر هذه الأداة سطوع الشاشة؛ استخدم سطوع ويندوز لتحديد تفضيلك. حافظ على موضع الكاميرا وخيارات القياس نفسها.",
+            "Work through the lighting levels shown below. Capture each reading and choose a comfortable brightness. This tool does not adjust the screen; use Windows brightness to find your preference. Keep camera position and metering options unchanged.",
+            "اتبع مستويات الإضاءة الظاهرة أدناه. التقط كل قراءة واختر السطوع المريح. لا تغيّر هذه الأداة سطوع الشاشة؛ استخدم سطوع ويندوز لتحديد تفضيلك. حافظ على موضع الكاميرا وخيارات القياس نفسها.",
         )
         self.step = self.text("", "")
         self.input = NoWheelSpinBox()
@@ -234,10 +237,11 @@ class CalibrationDialog(ToolDialog):
         self.refresh()
 
     def refresh(self):
-        names = [("Dim", "خافتة"), ("Medium", "متوسطة"), ("Bright", "قوية")]
         self.step.setText(
-            self.window.tr("Step {n}/3: {name}", "الخطوة {n}/3: إضاءة {name}").format(
-                n=len(self.rows) + 1, name=self.window.tr(*names[min(2, len(self.rows))])
+            self.window.tr("Step {n}/{total}: {name}", "الخطوة {n}/{total}: إضاءة {name}").format(
+                n=len(self.rows) + 1,
+                total=len(self.stages),
+                name=self.window.tr(*self.stages[len(self.rows)]),
             )
         )
         self.add_button.setEnabled(self.reading is not None)
@@ -323,7 +327,7 @@ class CalibrationDialog(ToolDialog):
             return
         self.rows = proposed
         self.reading = None
-        if len(self.rows) == 3:
+        if len(self.rows) == len(self.stages):
             points = calibrated_points(self.rows)
             self.comparison = CompareDialog(self.window, points)
             self.comparison.open()
@@ -332,6 +336,11 @@ class CalibrationDialog(ToolDialog):
         self.input.setValue(min(100, self.input.value() + 25))
         self.feedback.setText("")
         self.refresh()
+
+
+class QuickCalibrationDialog(CalibrationDialog):
+    stages = (("Dim", "خافتة"), ("Normal", "عادية"))
+    title = ("Quick calibration", "معايرة سريعة")
 
 
 class TuningDialog(ToolDialog):
@@ -545,6 +554,7 @@ class TuningMixin:
             self.label(self.tr("Calibration and measurement", "المعايرة والقياس"), True)
         )
         for cls, en, ar in [
+            (QuickCalibrationDialog, "Quick calibration", "معايرة سريعة"),
             (CalibrationDialog, "Guided calibration", "المعايرة الموجّهة"),
             (CompareDialog, "Compare curves", "مقارنة المنحنيات"),
             (

@@ -31,8 +31,8 @@ def calibrated_points(samples):
     """Preserve the established endpoints; require distinct usable ambient readings."""
     from .comfort import valid_points
 
-    if len(samples) != 3:
-        raise ValueError("Three reliable readings are required.")
+    if len(samples) not in (2, 3):
+        raise ValueError("Two or three reliable readings are required.")
     if any(
         len(row) != 2 or any(type(v) not in (float, int) or not math.isfinite(v) for v in row)
         for row in samples
