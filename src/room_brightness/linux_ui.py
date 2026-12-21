@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 from queue import Empty, SimpleQueue
+from shutil import which
 import sys
 from subprocess import TimeoutExpired
 import time
@@ -174,6 +175,10 @@ class LinuxWindow(QWidget):
         self.setup.clicked.connect(self.open_setup)
         self.check = QPushButton("Check compatibility (read-only)")
         self.write_check = QPushButton("Test brightness change and restore")
+        self.display_diagnostics = QPushButton("Diagnose selected display")
+        self.display_diagnostics.clicked.connect(self.diagnose_selected_display)
+        self.copy_diagnostics = QPushButton("Copy diagnostics")
+        self.copy_diagnostics.clicked.connect(self.copy_display_diagnostics)
         self.recheck = QPushButton("Recheck displays")
         self.recheck.clicked.connect(self.request_display_check)
         self.pause_button = QPushButton("Pause 15 min")
@@ -233,6 +238,8 @@ class LinuxWindow(QWidget):
             self.setup,
             self.check,
             self.write_check,
+            self.display_diagnostics,
+            self.copy_diagnostics,
             QLabel("Recent brightness events"),
             self.history,
         ):
@@ -502,6 +509,8 @@ class LinuxWindow(QWidget):
             self.setup,
             self.check,
             self.write_check,
+            self.display_diagnostics,
+            self.copy_diagnostics,
         ):
             control.setEnabled(not busy)
         self.stop_button.setEnabled(busy)
@@ -580,6 +589,40 @@ class LinuxWindow(QWidget):
         self.details.setText("Rechecking display connections after the current operation.")
         self.recheck_requested.set()
         self.wake.set()
+
+    def copy_display_diagnostics(self):
+        if self.diagnostics.text():
+            QApplication.clipboard().setText(self.diagnostics.text())
+
+    def diagnose_selected_display(self):
+        if self.worker and self.worker.is_alive():
+            return
+        target = self.display.currentData()
+        if not target:
+            self.diagnostics.setText("Select a display first.")
+            return
+        if target == "ddc":
+            target = "edid:" + self.edid.text().strip()
+        self.stop.clear()
+        self.set_busy(True)
+        self.diagnostics.setText("Checking the display without writing brightness…")
+
+        def work():
+            try:
+                lines = []
+                if target.startswith("edid:"):
+                    installed = which("ddcutil") is not None
+                    lines.append("ddcutil: installed" if installed else "ddcutil: missing")
+                    buses = list(Path("/dev").glob("i2c-*"))
+                    access = sum(os.access(bus, os.R_OK | os.W_OK) for bus in buses)
+                    lines.append(f"I²C buses accessible to your account: {access}/{len(buses)}")
+                lines.extend(self.read_selected_displays([("Selected display", target)]))
+                self.diagnostics_status.emit("\n".join(lines))
+            finally:
+                self.done.emit()
+
+        self.worker = Thread(target=work)
+        self.worker.start()
 
     def read_selected_displays(self, selections):
         rows = []
