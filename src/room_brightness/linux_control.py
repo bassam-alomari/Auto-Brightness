@@ -74,15 +74,25 @@ class DdcDisplay:
 
     def _command(self, *args):
         self.require_connected()
-        result = subprocess.run(
-            ["ddcutil", "--edid", self.edid, *args],
-            capture_output=True,
-            text=True,
-            timeout=10,
-        )
+        try:
+            result = subprocess.run(
+                ["ddcutil", "--edid", self.edid, *args],
+                capture_output=True,
+                text=True,
+                timeout=10,
+            )
+        except FileNotFoundError as error:
+            raise RuntimeError("Install ddcutil to control external displays.") from error
+        except PermissionError as error:
+            raise RuntimeError("Permission denied when starting ddcutil.") from error
         if result.returncode:
             self.require_connected()
-            raise RuntimeError("DDC/CI command failed. Check monitor support and permissions.")
+            output = (result.stdout + result.stderr).lower()
+            if any(message in output for message in ("permission denied", "eacces")):
+                raise RuntimeError("Permission denied accessing the monitor's I²C bus.")
+            raise RuntimeError(
+                "The monitor did not respond to DDC/CI. Check the monitor menu and cable."
+            )
         return result.stdout
 
     def native_levels(self):

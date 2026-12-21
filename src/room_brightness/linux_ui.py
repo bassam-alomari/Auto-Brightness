@@ -444,7 +444,16 @@ class LinuxWindow(QWidget):
             except OSError:
                 continue
             if len(data) >= 128:
-                edids.append((path.parent.name, data[:128].hex()))
+                name = path.parent.name
+                for offset in range(54, 126, 18):
+                    descriptor = data[offset : offset + 18]
+                    if descriptor[:5] == b"\x00\x00\x00\xfc\x00":
+                        label = descriptor[5:].decode("ascii", errors="ignore").strip()
+                        label = "".join(char for char in label if char.isprintable())
+                        if label:
+                            name = f"{label} · {name}"
+                        break
+                edids.append((name, data[:128].hex()))
         counts = Counter(edid for _, edid in edids)
         rows.extend(
             (name + " (DDC/CI)", "edid:" + edid) for name, edid in edids if counts[edid] == 1
