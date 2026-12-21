@@ -174,6 +174,35 @@ class QuickPanel(ToolDialog):
         self.setWindowFlag(Qt.WindowType.Popup, True)
         self.resize(370, 380)
         self.metric_label = self.text("", "")
+        from .qt_ui import GlassSlider
+
+        self.displays = list(self.engine.displays)
+        self.display_picker = window.combo(
+            [display["name"] for display in self.displays], 0, self.select_quick_display
+        )
+        self.display_picker.setAccessibleName(window.tr("Display", "الشاشة"))
+        self.box.addWidget(self.display_picker)
+        self.level = GlassSlider(Qt.Orientation.Horizontal)
+        self.level.setRange(0, 100)
+        self.level.setAccessibleName(window.tr("Display brightness", "سطوع الشاشة"))
+        self.box.addWidget(self.level)
+        self.apply_level = self.button(
+            "Set brightness and hold for 3 minutes",
+            "ضبط السطوع وتثبيته ٣ دقائق",
+            self.set_quick_brightness,
+        )
+        self.level.valueChanged.connect(self.update_level_label)
+        self.display_picker.setCurrentIndex(
+            next(
+                (
+                    i
+                    for i, display in enumerate(self.displays)
+                    if display["id"] == self.engine.preferences["display_target"]
+                ),
+                0,
+            )
+        )
+        self.select_quick_display(self.display_picker.currentIndex())
         self.start_button = self.button(
             "Start automatic", "تشغيل الوضع التلقائي", self.engine.start
         )
@@ -202,6 +231,28 @@ class QuickPanel(ToolDialog):
         self.finished.connect(self.timer.stop)
         self.refresh()
 
+    def select_quick_display(self, index):
+        if 0 <= index < len(self.displays):
+            display = self.displays[index]
+            current = self.engine.secondary_displays.status.get(display["id"], {}).get("current")
+            if display["id"] == self.engine.preferences["display_target"]:
+                value = self.engine.display_value.get()
+                current = int(value) if str(value).isdigit() else current
+            self.level.setValue(current if current is not None else display.get("brightness", 50))
+        self.update_level_label(self.level.value())
+
+    def update_level_label(self, level):
+        self.apply_level.setText(
+            self.window.tr(
+                "Set {level}% and hold for 3 minutes", "ضبط {level}٪ وتثبيته ٣ دقائق"
+            ).format(level=level)
+        )
+
+    def set_quick_brightness(self):
+        index = self.display_picker.currentIndex()
+        if 0 <= index < len(self.displays):
+            self.engine.hold_display_brightness(self.displays[index]["id"], self.level.value())
+
     def pause_for(self, index):
         if index:
             self.engine.pause_for((15, 30, 60)[index - 1])
@@ -229,6 +280,12 @@ class QuickPanel(ToolDialog):
         )
         self.stop_button.setEnabled(
             self.engine.running or self.engine.busy or self.engine.resume_pending
+        )
+        self.apply_level.setEnabled(
+            self.display_picker.currentIndex() >= 0
+            and not self.engine.busy
+            and not self.engine.pause_reasons
+            and self.engine.trial_original is None
         )
         self.pause.setEnabled(self.engine.running or "timed" in self.engine.pause_reasons)
         self.resume_button.setEnabled("timed" in self.engine.pause_reasons)

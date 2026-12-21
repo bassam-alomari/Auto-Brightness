@@ -526,6 +526,39 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
         }
         self.persist()
 
+    def hold_display_brightness(self, identity, value):
+        from .adaptive import AdaptiveController
+        from .quality import DisplayControl
+
+        if self.busy or self.pause_reasons or self.trial_original is not None:
+            return
+        if not any(display["id"] == identity for display in self.displays):
+            return
+        control = DisplayControl(identity)
+
+        def done(actual):
+            if identity == self.preferences["display_target"]:
+                self.display_value.set(str(actual))
+                controller = self.controller
+                if self.running:
+                    self.original = actual
+            else:
+                record = self.secondary_displays.states.setdefault(
+                    identity, dict(controller=None, original=None, retry=0)
+                )
+                controller = record["controller"] or AdaptiveController(mapping="image")
+                record.update(controller=controller, original=actual, retry=0)
+                self.secondary_displays.status[identity] = dict(
+                    state="manual_hold", current=actual, target=actual
+                )
+            if controller is not None:
+                now = time.monotonic()
+                controller.observe(actual, now)
+                controller.hold_until = now + 180
+                controller.needs_anchor = True
+
+        self.work(lambda: control.write(value), done, "quick_brightness")
+
     def retry_camera(self):
         self.timer = None
         if not self.running or self.pause_reasons:
