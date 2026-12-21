@@ -1,6 +1,7 @@
 """Searchable basic/advanced settings and a hardware-free curve preview."""
 
 import copy
+import math
 import unicodedata
 from types import SimpleNamespace
 from PySide6.QtCore import Qt
@@ -260,6 +261,11 @@ class EasyMixin:
         if e.pause_reasons:
             return self.tr(*DIAGNOSTICS["paused"])
         if e.controller and time.monotonic() < e.controller.hold_until:
+            if math.isinf(e.controller.hold_until):
+                return self.tr(
+                    "Brightness is held until you resume this display.",
+                    "السطوع ثابت حتى تستأنف التحكم بهذه الشاشة.",
+                )
             remaining = max(0, int(e.controller.hold_until - time.monotonic()))
             return self.tr(
                 "Your manual brightness has priority for {seconds}s.",

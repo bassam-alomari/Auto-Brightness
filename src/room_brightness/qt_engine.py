@@ -526,7 +526,18 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
         }
         self.persist()
 
-    def hold_display_brightness(self, identity, value):
+    def display_hold_controller(self, identity):
+        if identity == self.preferences["display_target"]:
+            return self.controller
+        return self.secondary_displays.states.get(identity, {}).get("controller")
+
+    def release_display_hold(self, identity):
+        controller = self.display_hold_controller(identity)
+        if controller is not None:
+            controller.hold_until = 0
+            controller.needs_anchor = True
+
+    def hold_display_brightness(self, identity, value, minutes=3):
         from .adaptive import AdaptiveController
         from .quality import DisplayControl
 
@@ -534,6 +545,8 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
             return
         if not any(display["id"] == identity for display in self.displays):
             return
+        if minutes not in (3, 15, None):
+            raise ValueError("Invalid brightness hold duration.")
         control = DisplayControl(identity)
 
         def done(actual):
@@ -554,7 +567,7 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
             if controller is not None:
                 now = time.monotonic()
                 controller.observe(actual, now)
-                controller.hold_until = now + 180
+                controller.hold_until = float("inf") if minutes is None else now + minutes * 60
                 controller.needs_anchor = True
 
         self.work(lambda: control.write(value), done, "quick_brightness")

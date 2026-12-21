@@ -3,6 +3,8 @@
 import copy
 import json
 import zipfile
+import math
+import time
 from pathlib import Path
 from PySide6.QtCore import QTimer, Qt
 from PySide6.QtWidgets import (
@@ -186,10 +188,21 @@ class QuickPanel(ToolDialog):
         self.level.setRange(0, 100)
         self.level.setAccessibleName(window.tr("Display brightness", "سطوع الشاشة"))
         self.box.addWidget(self.level)
-        self.apply_level = self.button(
-            "Set brightness and hold for 3 minutes",
-            "ضبط السطوع وتثبيته ٣ دقائق",
-            self.set_quick_brightness,
+        self.hold_duration = window.combo(
+            [
+                window.tr("3 minutes", "٣ دقائق"),
+                window.tr("15 minutes", "١٥ دقيقة"),
+                window.tr("Until resumed", "حتى الاستئناف"),
+            ],
+            0,
+            lambda _: None,
+        )
+        self.hold_duration.setAccessibleName(window.tr("Hold duration", "مدة تثبيت السطوع"))
+        self.box.addWidget(self.hold_duration)
+        self.apply_level = self.button("Set and hold", "ضبط وتثبيت", self.set_quick_brightness)
+        self.hold_status = self.text("", "")
+        self.release_hold = self.button(
+            "Resume selected display", "استئناف الشاشة المحددة", self.resume_selected_display
         )
         self.level.valueChanged.connect(self.update_level_label)
         self.display_picker.setCurrentIndex(
@@ -243,15 +256,44 @@ class QuickPanel(ToolDialog):
 
     def update_level_label(self, level):
         self.apply_level.setText(
-            self.window.tr(
-                "Set {level}% and hold for 3 minutes", "ضبط {level}٪ وتثبيته ٣ دقائق"
-            ).format(level=level)
+            self.window.tr("Set and hold at {level}%", "ضبط السطوع وتثبيته عند {level}٪").format(
+                level=level
+            )
         )
 
     def set_quick_brightness(self):
         index = self.display_picker.currentIndex()
         if 0 <= index < len(self.displays):
-            self.engine.hold_display_brightness(self.displays[index]["id"], self.level.value())
+            duration = (3, 15, None)[self.hold_duration.currentIndex()]
+            self.engine.hold_display_brightness(
+                self.displays[index]["id"], self.level.value(), duration
+            )
+
+    def resume_selected_display(self):
+        index = self.display_picker.currentIndex()
+        if 0 <= index < len(self.displays):
+            self.engine.release_display_hold(self.displays[index]["id"])
+            self.refresh()
+
+    def refresh_display_hold(self):
+        index = self.display_picker.currentIndex()
+        controller = (
+            self.engine.display_hold_controller(self.displays[index]["id"])
+            if 0 <= index < len(self.displays)
+            else None
+        )
+        remaining = controller.hold_until - time.monotonic() if controller else 0
+        self.release_hold.setEnabled(remaining > 0 and not self.engine.busy)
+        if math.isinf(remaining):
+            message = self.window.tr("Held until resumed", "السطوع ثابت حتى الاستئناف")
+        elif remaining > 0:
+            seconds = math.ceil(remaining)
+            message = self.window.tr("Held for {time}", "السطوع ثابت لمدة {time}").format(
+                time=f"{seconds // 60}:{seconds % 60:02}"
+            )
+        else:
+            message = ""
+        self.hold_status.setText(message)
 
     def pause_for(self, index):
         if index:
@@ -287,6 +329,7 @@ class QuickPanel(ToolDialog):
             and not self.engine.pause_reasons
             and self.engine.trial_original is None
         )
+        self.refresh_display_hold()
         self.pause.setEnabled(self.engine.running or "timed" in self.engine.pause_reasons)
         self.resume_button.setEnabled("timed" in self.engine.pause_reasons)
         self.profile.setEnabled(

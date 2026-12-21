@@ -1,6 +1,7 @@
 """Bilingual desktop UI with guided setup and persistent user preferences."""
 
 import ctypes
+import math
 import os
 import queue
 import threading
@@ -765,7 +766,8 @@ class App:
             return
         remaining = self.controller.hold_until - time.monotonic()
         if remaining > 0 and not getattr(self, "multi_active", False):
-            self.set_status("manual_hold", "manual_help", seconds=round(remaining))
+            if math.isfinite(remaining):
+                self.set_status("manual_hold", "manual_help", seconds=round(remaining))
             self.timer = self.root.after(15000, self.tick)
             return
         device = self.selected_device()
