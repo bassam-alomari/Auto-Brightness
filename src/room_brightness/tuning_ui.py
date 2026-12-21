@@ -264,8 +264,10 @@ class CalibrationDialog(ToolDialog):
         e.cancel.clear()
         region = e.preferences["meter_region"][:]
         protection = e.preferences["spatial_protection"]
+        feedback_check = getattr(self, "checking_reflection", False)
 
         def done(reading):
+            self.checking_reflection = False
             if not self.isVisible():
                 return
             self.capture_button.setEnabled(True)
@@ -286,6 +288,9 @@ class CalibrationDialog(ToolDialog):
                     )
                 )
                 return
+            if feedback_check:
+                self.record_reflection_reading(reading["level"])
+                return
             self.reading = reading["level"]
             self.feedback.setText(
                 self.window.tr("Image reading: {level}/255", "قراءة الصورة: {level}/255").format(
@@ -294,11 +299,17 @@ class CalibrationDialog(ToolDialog):
             )
             self.refresh()
 
-        index = e.selected_device()["index"]
+        device = e.selected_device()
 
         def capture_reading():
             try:
-                return sample(index, e.cancel, region=region, protection=protection)
+                return sample(
+                    device["index"],
+                    e.cancel,
+                    region=region,
+                    protection=protection,
+                    expected_identity=device["id"],
+                )
             except Exception:
                 return None
 
@@ -341,6 +352,42 @@ class CalibrationDialog(ToolDialog):
 class QuickCalibrationDialog(CalibrationDialog):
     stages = (("Dim", "خافتة"), ("Normal", "عادية"))
     title = ("Quick calibration", "معايرة سريعة")
+
+    def __init__(self, window):
+        super().__init__(window)
+        self.reflection_reference = None
+        self.checking_reflection = False
+        self.text(
+            "Optional: keep room lighting and screen brightness fixed. Take a reflection reading over a dark page, then repeat over a white page.",
+            "اختياري: ثبّت إضاءة الغرفة وسطوع الشاشة. خذ قراءة انعكاس مع صفحة داكنة، ثم كرّرها مع صفحة بيضاء.",
+        )
+        self.button("Take reflection reading", "التقاط قراءة الانعكاس", self.check_reflection)
+
+    def check_reflection(self):
+        if self.engine.busy:
+            return
+        self.checking_reflection = True
+        self.capture()
+        self.checking_reflection = False
+
+    def record_reflection_reading(self, level):
+        if self.reflection_reference is None:
+            self.reflection_reference = level
+            message = self.window.tr(
+                "Dark page recorded. Show a white page and repeat.",
+                "تم تسجيل الصفحة الداكنة. اعرض صفحة بيضاء وأعد القراءة.",
+            )
+        else:
+            difference = abs(level - self.reflection_reference)
+            self.reflection_reference = None
+            if difference >= 3:
+                message = self.window.tr(
+                    "Screen content shifted the reading by {delta}. Try changing the camera angle or metering region before saving.",
+                    "غيّر محتوى الشاشة القراءة بمقدار {delta}. جرّب تغيير زاوية الكاميرا أو منطقة القياس قبل الحفظ.",
+                ).format(delta=round(difference, 1))
+            else:
+                message = self.window.tr("The two readings were close.", "القراءتان متقاربتان.")
+        self.feedback.setText(message)
 
 
 class TuningDialog(ToolDialog):
@@ -595,7 +642,9 @@ class AmbientSensorDialog(ToolDialog):
         if e.running or e.resume_pending or e.pause_reasons or e.trial_original is not None:
             self.disable()
             self.feedback.setText(
-                self.window.tr("Stop other brightness control first.", "أوقف التحكم الآخر بالسطوع أولًا.")
+                self.window.tr(
+                    "Stop other brightness control first.", "أوقف التحكم الآخر بالسطوع أولًا."
+                )
             )
             return
         if e.busy:
