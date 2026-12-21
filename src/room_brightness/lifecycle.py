@@ -131,14 +131,15 @@ class Lifecycle:
         def inspect():
             try:
                 cameras = ui.list_devices()
-                if not any(d["id"] == self.camera_id for d in cameras):
+                if sum(d["id"] == self.camera_id for d in cameras) != 1:
                     return None
                 target = self.preferences["display_target"]
-                if target != "internal" and not any(
-                    d["id"] == target for d in monitors.list_displays()
+                if (
+                    target != "internal"
+                    and sum(d["id"] == target for d in monitors.list_displays()) != 1
                 ):
                     return None
-                ui.brightness()  # Read only; no switch to a different display.
+                ui.brightness(display=target)  # Read the exact saved display before resuming.
                 return cameras
             except Exception:
                 return None

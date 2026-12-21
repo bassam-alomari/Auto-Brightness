@@ -230,7 +230,10 @@ def selected(native=None, target=None):
     native = native or Native()
     identity = selected_target if target is None else target
     with native.handles() as items:
-        item = next((item for item in items if item[0] == identity), None)
+        matches = [item for item in items if item[0] == identity]
+        if len(matches) > 1:
+            raise RuntimeError("Selected external monitor identity is ambiguous. Refresh displays.")
+        item = matches[0] if matches else None
         if item is None or not native.supported(item[2]):
             raise RuntimeError(
                 "Selected external monitor disconnected or unsupported. Refresh displays."
