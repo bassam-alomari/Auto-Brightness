@@ -1,3 +1,13 @@
+# 0.11.10
+
+- Hold brightness when the camera is unavailable and retry with a fresh reading. Report a disconnected camera separately.
+- Add quick calibration with two room light readings and a preview before saving.
+- Require unambiguous device identity and read the selected display before resuming control.
+- Add an experimental Windows ambient light sensor command for camera-free brightness control.
+- Add a display picker, brightness slider, and three-minute manual hold to Windows tray controls.
+- Show monitor names when available and report missing ddcutil, permissions, and DDC/CI errors in the Linux preview.
+
+
 # 0.11.9
 
 - Smooth the default camera brightness curve in dim rooms and migrate unchanged older defaults.
