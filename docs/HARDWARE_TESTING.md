@@ -22,6 +22,10 @@ Tests use synthetic images and mock hardware/registry access. Run these checks o
 - [ ] Disable sign-in launch and confirm only this app's registration is removed.
 - [ ] Press Stop during capture; confirm capture exits and restoration respects the latest manual choice.
 - [ ] Disconnect/reorder cameras; confirm the app stops before capturing another device.
+- [ ] With automatic mode active, open a video call that takes exclusive camera access.
+      Verify that the last brightness is retained when camera capture fails, retry
+      intervals increase, and Retry camera now takes a fresh reading after the call.
+      Repeat with a camera that supports shared capture and record the difference.
 - [ ] Confirm camera indicators turn off between bursts and during manual hold.
 - [ ] Check AC/battery intervals and measure total CPU/power use separately from image-analysis timings.
 

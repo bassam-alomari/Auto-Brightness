@@ -220,6 +220,9 @@ class QuickPanel(ToolDialog):
             "Start automatic", "تشغيل الوضع التلقائي", self.engine.start
         )
         self.stop_button = self.button("Stop", "إيقاف", self.engine.stop)
+        self.retry_camera_button = self.button(
+            "Retry camera now", "إعادة فحص الكاميرا الآن", self.engine.retry_camera_now
+        )
         self.pause = window.combo(
             [window.tr("Pause…", "إيقاف مؤقت…"), "15", "30", "60"], 0, self.pause_for
         )
@@ -336,6 +339,10 @@ class QuickPanel(ToolDialog):
             and self.engine.trial_original is None
         )
         self.refresh_display_hold()
+        self.retry_camera_button.setVisible(
+            self.engine.running and self.engine.diagnostic == "camera_retry"
+        )
+        self.retry_camera_button.setEnabled(not self.engine.busy and not self.engine.pause_reasons)
         self.pause.setEnabled(self.engine.running or "timed" in self.engine.pause_reasons)
         self.resume_button.setEnabled("timed" in self.engine.pause_reasons)
         self.profile.setEnabled(

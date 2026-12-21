@@ -594,9 +594,17 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
 
         self.work(ui.list_devices, done, "retry_devices")
 
+    def retry_camera_now(self):
+        if self.diagnostic != "camera_retry" or self.busy or self.pause_reasons or not self.running:
+            return
+        if self.timer is not None:
+            self.root.after_cancel(self.timer)
+            self.timer = None
+        self.retry_camera()
+
     def schedule_retry(self, *, disconnected=False):
         self.retry_attempt += 1
-        delay = min(60, 5 * 2 ** min(self.retry_attempt - 1, 4))
+        delay = min(180, 5 * 2 ** min(self.retry_attempt - 1, 6))
         if self.timer is not None:
             self.root.after_cancel(self.timer)
         self.timer = self.root.after(delay * 1000, self.retry_camera)
