@@ -548,12 +548,110 @@ class CompatibilityDialog(ToolDialog):
         super().reject()
 
 
+class AmbientSensorDialog(ToolDialog):
+    def __init__(self, window):
+        super().__init__(window, ("Windows light sensor", "حساس إضاءة ويندوز"))
+        self.text(
+            "Controls the built-in display while this tool is open. Stop camera mode and Windows automatic brightness first.",
+            "يتحكم بالشاشة الداخلية ما دامت هذه الأداة مفتوحة. أوقف وضع الكاميرا والسطوع التلقائي في ويندوز أولًا.",
+        )
+        self.feedback = self.text("", "")
+        self.check = self.button("Check sensor", "فحص الحساس", self.probe)
+        self.start = self.button("Start sensor control", "تشغيل التحكم بالحساس", self.enable)
+        self.start.setEnabled(False)
+        self.button("Stop sensor control", "إيقاف التحكم بالحساس", self.disable)
+        self.expected = None
+        self.timer = QTimer(self)
+        self.timer.setInterval(10000)
+        self.timer.timeout.connect(self.refresh_sensor)
+        self.finished.connect(self.disable)
+        self.request = None
+
+    def probe(self):
+        self.disable()
+        self.read_sensor(apply=False)
+
+    def enable(self):
+        if self.engine.busy:
+            return
+        self.expected = None
+        self.timer.start()
+        self.refresh_sensor()
+
+    def disable(self):
+        self.timer.stop()
+        if self.request is not None:
+            self.request.set()
+
+    def refresh_sensor(self):
+        self.read_sensor(apply=True)
+
+    def read_sensor(self, apply):
+        from threading import Event
+        from .ambient_sensor import lux_target, read_lux
+        from .brightness import brightness
+
+        e = self.engine
+        if e.running or e.resume_pending or e.pause_reasons or e.trial_original is not None:
+            self.disable()
+            self.feedback.setText(
+                self.window.tr("Stop other brightness control first.", "أوقف التحكم الآخر بالسطوع أولًا.")
+            )
+            return
+        if e.busy:
+            return
+        request = self.request = Event()
+        expected = self.expected
+
+        def read():
+            try:
+                lux = read_lux()
+                if not apply or request.is_set() or e.pause_reasons:
+                    return lux, None, False
+                current = brightness(display="internal")
+                if expected is not None and current != expected:
+                    return lux, current, True
+                target = lux_target(lux)
+                if abs(target - current) >= 3 and not request.is_set() and not e.pause_reasons:
+                    current = brightness(target, display="internal")
+                    if current != target:
+                        return lux, current, True
+                return lux, current, False
+            except (RuntimeError, OSError, ValueError, TimeoutError):
+                return None
+
+        def done(result):
+            if request.is_set() or not self.isVisible():
+                return
+            if result is None:
+                self.disable()
+                self.start.setEnabled(False)
+                self.feedback.setText(
+                    self.window.tr("Sensor or display unavailable.", "الحساس أو الشاشة غير متاحين.")
+                )
+                return
+            lux, self.expected, changed = result
+            self.feedback.setText(f"{lux:.1f} lux")
+            self.start.setEnabled(True)
+            if changed:
+                self.disable()
+                self.feedback.setText(
+                    self.window.tr(
+                        "Brightness changed externally or could not be verified. Sensor control stopped.",
+                        "تغيّر السطوع خارجيًا أو تعذّر التحقق منه. توقف التحكم بالحساس.",
+                    )
+                )
+
+        e.work(read, done, "ambient_sensor")
+
+
 class TuningMixin:
     def tuning_settings(self, layout):
         layout.addWidget(
             self.label(self.tr("Calibration and measurement", "المعايرة والقياس"), True)
         )
         for cls, en, ar in [
+            (AmbientSensorDialog, "Windows light sensor", "حساس إضاءة ويندوز"),
             (QuickCalibrationDialog, "Quick calibration", "معايرة سريعة"),
             (CalibrationDialog, "Guided calibration", "المعايرة الموجّهة"),
             (CompareDialog, "Compare curves", "مقارنة المنحنيات"),

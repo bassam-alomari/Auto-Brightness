@@ -17,13 +17,16 @@ $sample.IlluminanceInLux.ToString([Globalization.CultureInfo]::InvariantCulture)
 
 
 def read_lux():
-    result = subprocess.run(
-        ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", READ_SENSOR],
-        capture_output=True,
-        text=True,
-        timeout=8,
-        creationflags=subprocess.CREATE_NO_WINDOW,
-    )
+    try:
+        result = subprocess.run(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", READ_SENSOR],
+            capture_output=True,
+            text=True,
+            timeout=8,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError("Windows light sensor did not respond.") from error
     if result.returncode:
         raise RuntimeError(result.stderr.strip() or "Could not read the ambient light sensor.")
     value = float(result.stdout.strip())
