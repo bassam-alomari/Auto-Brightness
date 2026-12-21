@@ -31,6 +31,11 @@ def main():
         metavar=("REPORT", "PRESET"),
         help="Compare a saved diagnostic report against a built-in brightness curve.",
     )
+    parser.add_argument(
+        "--ambient-sensor",
+        choices=("check", "apply"),
+        help="Read the Windows ambient sensor or use it to control the built-in display.",
+    )
     args = parser.parse_args()
     if args.compare_curve:
         from pathlib import Path
@@ -48,6 +53,17 @@ def main():
         return
     if os.name != "nt":
         parser.exit(1, "Auto Brightness requires Windows 10 or Windows 11.\n")
+    if args.ambient_sensor:
+        import subprocess
+        from .ambient_sensor import run_sensor
+
+        try:
+            run_sensor(args.ambient_sensor)
+        except KeyboardInterrupt:
+            pass
+        except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
+            parser.error(str(exc))
+        return
     if args.camera_worker:
         from .camera_worker import serve
 

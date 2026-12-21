@@ -71,6 +71,15 @@ Additional presets: Linear, Smooth, Gentle, Responsive, Night comfort, Daylight,
 
 The app requests a four-second native display transition and verifies the result. Actual fading depends on the display driver. Unsupported writes report an error rather than claiming success. Stop reapplies the current brightness to cancel a pending fade; restoration is optional.
 
+### Experimental Windows ambient sensor
+
+Run `python -m room_brightness --ambient-sensor check` to read the Windows
+hardware light sensor without using a camera. On a supported built-in display,
+`--ambient-sensor apply` adjusts brightness from 10% to 80%. Exit desktop
+automatic mode and turn off Windows automatic brightness before using apply.
+Press Ctrl+C to stop. The command also exits if another control changes
+brightness, leaving that adjustment in place.
+
 ## Appearance and languages
 
 Light, Dark, Liquid Glass, Midnight blue, Forest, Violet, Warm sand, Soft rose and OLED black are available. On Windows, Liquid Glass samples the desktop region directly behind its visible window at reduced resolution to render the blur. The pixels stay in memory, are not saved or sent anywhere, and are not used to measure light. Sampling stops when the window is hidden or minimized or when you switch themes.
