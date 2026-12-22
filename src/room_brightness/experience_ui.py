@@ -269,8 +269,25 @@ class QuickPanel(ToolDialog):
         if 0 <= index < len(self.displays):
             duration = (3, 15, None)[self.hold_duration.currentIndex()]
             self.engine.hold_display_brightness(
-                self.displays[index]["id"], self.level.value(), duration
+                self.displays[index]["id"], self.level.value(), duration, self.confirm_dim
             )
+
+    def confirm_dim(self, confirmed):
+        dialog = QMessageBox(self.window)
+        dialog.setWindowTitle(self.window.tr("Keep brightness?", "الاحتفاظ بالسطوع؟"))
+        dialog.setText(
+            self.window.tr(
+                "The previous brightness returns after 12 seconds unless you keep this setting.",
+                "يعود السطوع السابق بعد ١٢ ثانية ما لم تعتمد الإعداد.",
+            )
+        )
+        dialog.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        dialog.setDefaultButton(QMessageBox.StandardButton.No)
+        dialog.finished.connect(
+            lambda result: confirmed.set() if result == QMessageBox.StandardButton.Yes else None
+        )
+        QTimer.singleShot(11000, dialog.reject)
+        dialog.open()
 
     def resume_selected_display(self):
         index = self.display_picker.currentIndex()

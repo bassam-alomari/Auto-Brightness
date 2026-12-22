@@ -537,7 +537,7 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
             controller.hold_until = 0
             controller.needs_anchor = True
 
-    def hold_display_brightness(self, identity, value, minutes=3):
+    def hold_display_brightness(self, identity, value, minutes=3, confirm_dim=None):
         from .adaptive import AdaptiveController
         from .quality import DisplayControl
 
@@ -570,7 +570,30 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
                 controller.hold_until = float("inf") if minutes is None else now + minutes * 60
                 controller.needs_anchor = True
 
-        self.work(lambda: control.write(value), done, "quick_brightness")
+        def write():
+            if value >= 10:
+                return control.write(value), True
+            if confirm_dim is None:
+                raise ValueError("Very low brightness requires confirmation.")
+            from threading import Event
+
+            previous = control.read()
+            actual = control.write(value)
+            confirmed = Event()
+            self.events.put(("tray", lambda: confirm_dim(confirmed), None))
+            if confirmed.wait(12):
+                return actual, True
+            current = control.read()
+            if current == actual:
+                current = control.write(previous)
+            return current, False
+
+        def completed(result):
+            actual, keep = result
+            if keep:
+                done(actual)
+
+        self.work(write, completed, "quick_brightness")
 
     def retry_camera(self):
         self.timer = None
