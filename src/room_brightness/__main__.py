@@ -20,6 +20,9 @@ def main():
         "--autostart", action="store_true", help="Open the app after Windows sign-in."
     )
     parser.add_argument("--list-cameras", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument(
+        "--meter-cadence", type=int, choices=(110, 150), default=150, help=argparse.SUPPRESS
+    )
     parser.add_argument("--preview", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--self-test", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--protection", action="store_true", help=argparse.SUPPRESS)
@@ -101,6 +104,7 @@ def main():
                 preview=args.preview,
                 region=[float(v) for v in args.region.split(",")],
                 protection=args.protection,
+                cadence=args.meter_cadence,
             )
             print(json.dumps(reading) if args.meter is not None else reading["level"])
         except Exception as exc:

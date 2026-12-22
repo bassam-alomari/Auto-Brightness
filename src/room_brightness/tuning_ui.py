@@ -701,7 +701,9 @@ class BackupCameraDialog(ToolDialog):
             "For external displays, use this camera if the main camera stops responding.",
             "للشاشات الخارجية، تُستخدم هذه الكاميرا إذا توقفت الكاميرا الرئيسية عن الاستجابة.",
         )
-        devices = [device for device in self.engine.devices if device["id"] != self.engine.camera_id]
+        devices = [
+            device for device in self.engine.devices if device["id"] != self.engine.camera_id
+        ]
         self.identities = ["", *(device["id"] for device in devices)]
         stored = self.engine.preferences["fallback_camera_id"]
         names = [window.tr("Keep brightness and retry", "ثبّت السطوع وأعد المحاولة")]
@@ -767,8 +769,15 @@ class DisplayCameraDialog(ToolDialog):
 
 
 DISPLAY_CURVE_KEYS = (
-    "low", "high", "brightness_curve", "custom_points", "power_profiles",
-    "ac_limits", "battery_limits", "power_curves", "separate_power_curves",
+    "low",
+    "high",
+    "brightness_curve",
+    "custom_points",
+    "power_profiles",
+    "ac_limits",
+    "battery_limits",
+    "power_curves",
+    "separate_power_curves",
 )
 
 
@@ -782,7 +791,9 @@ class ResetDisplayDialog(ToolDialog):
         self.box.addWidget(self.choice)
         self.feedback = self.text("", "")
         self.saved = None
-        self.button("Reset selected display limits and curves", "إعادة حدود ومنحنيات الشاشة", self.reset)
+        self.button(
+            "Reset selected display limits and curves", "إعادة حدود ومنحنيات الشاشة", self.reset
+        )
         self.undo = self.button("Undo this reset", "التراجع عن الضبط", self.restore)
         self.undo.setEnabled(False)
 
@@ -801,7 +812,9 @@ class ResetDisplayDialog(ToolDialog):
         if self.apply(candidate):
             self.saved = identity, primary, saved
             self.undo.setEnabled(True)
-            self.feedback.setText(self.window.tr("Display settings reset.", "تمت إعادة ضبط إعدادات الشاشة."))
+            self.feedback.setText(
+                self.window.tr("Display settings reset.", "تمت إعادة ضبط إعدادات الشاشة.")
+            )
 
     def restore(self):
         if self.saved is None:
@@ -810,7 +823,10 @@ class ResetDisplayDialog(ToolDialog):
         candidate = copy.deepcopy(self.engine.preferences)
         if primary != (identity == candidate["display_target"]):
             self.feedback.setText(
-                self.window.tr("Restore the previous display selection first.", "أعد تحديد الشاشة السابقة أولًا.")
+                self.window.tr(
+                    "Restore the previous display selection first.",
+                    "أعد تحديد الشاشة السابقة أولًا.",
+                )
             )
             return
         profile = candidate if primary else candidate["display_profiles"].setdefault(identity, {})
@@ -831,12 +847,75 @@ class ResetDisplayDialog(ToolDialog):
             return False
 
 
+class FlickerCheckDialog(ToolDialog):
+    def __init__(self, window):
+        super().__init__(window, ("Camera stability under LED light", "ثبات الكاميرا مع إضاءة LED"))
+        self.text(
+            "Keep the camera, lamp and screen content steady. This check compares two camera sampling cadences without changing brightness.",
+            "ثبّت الكاميرا والمصباح ومحتوى الشاشة. يقارن الفحص توقيتين للالتقاط دون تغيير السطوع.",
+        )
+        self.feedback = self.text("", "")
+        self.check = self.button("Compare captures", "مقارنة القراءات", self.compare)
+
+    def compare(self):
+        from .camera import sample
+
+        e = self.engine
+        device = e.selected_device()
+        if e.busy or e.running or e.resume_pending or e.pause_reasons or not device:
+            self.feedback.setText(
+                self.window.tr(
+                    "Stop automatic mode and select a camera.", "أوقف الوضع التلقائي واختر كاميرا."
+                )
+            )
+            return
+        e.cancel.clear()
+        self.check.setEnabled(False)
+        self.feedback.setText(self.window.tr("Measuring…", "جارٍ القياس…"))
+        region = e.preferences["meter_region"][:]
+
+        def work():
+            try:
+                rows = [
+                    sample(
+                        device["index"],
+                        e.cancel,
+                        region=region,
+                        expected_identity=device["id"],
+                        cadence=cadence,
+                    )
+                    for cadence in (150, 110)
+                ]
+            except (RuntimeError, ValueError, OSError):
+                return None
+            if any(row.get("frame_count", 0) < 3 or row.get("exposure_unstable") for row in rows):
+                return None
+            return [row["level_spread"] for row in rows]
+
+        def done(spreads):
+            self.check.setEnabled(True)
+            if spreads is None:
+                message = self.window.tr(
+                    "Not enough stable data. Repeat while the scene stays still.",
+                    "البيانات المستقرة غير كافية. كرّر الفحص مع تثبيت المشهد.",
+                )
+            else:
+                message = self.window.tr(
+                    "Brightness spread in camera units · 150 ms: {normal:.1f} · 110 ms: {fast:.1f}. Repeat to check consistency.",
+                    "تفاوت سطوع الصورة · ١٥٠ مللي ثانية: {normal:.1f} · ١١٠ مللي ثانية: {fast:.1f}. كرّر الفحص للتحقق.",
+                ).format(normal=spreads[0], fast=spreads[1])
+            self.feedback.setText(message)
+
+        e.work(work, done, "camera_stability")
+
+
 class TuningMixin:
     def tuning_settings(self, layout):
         layout.addWidget(
             self.label(self.tr("Calibration and measurement", "المعايرة والقياس"), True)
         )
         for cls, en, ar in [
+            (FlickerCheckDialog, "Camera stability under LED light", "ثبات الكاميرا مع إضاءة LED"),
             (ResetDisplayDialog, "Reset one display", "إعادة ضبط شاشة واحدة"),
             (BackupCameraDialog, "Backup camera", "الكاميرا الاحتياطية"),
             (DisplayCameraDialog, "Camera per additional display", "كاميرا لكل شاشة إضافية"),

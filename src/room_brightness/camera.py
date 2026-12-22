@@ -9,7 +9,9 @@ import threading
 import time
 
 
-def camera_sample(index: int | str, preview=False, region=None, protection=False) -> dict:
+def camera_sample(
+    index: int | str, preview=False, region=None, protection=False, cadence=150
+) -> dict:
     from .extras import valid_region
 
     region = [0, 0, 1, 1] if region is None else list(region)
@@ -35,7 +37,7 @@ def camera_sample(index: int | str, preview=False, region=None, protection=False
             if not ok:
                 raise RuntimeError("Could not read a camera frame.")
             if time.monotonic() >= next_analysis:
-                next_analysis = time.monotonic() + 0.15
+                next_analysis = time.monotonic() + cadence / 1000
                 if frame.shape[0] > 240 or frame.shape[1] > 320:
                     frame = cv2.resize(frame, (320, 240), interpolation=cv2.INTER_AREA)
                 full_frame = frame
@@ -99,6 +101,7 @@ def sample(
     region=None,
     protection=False,
     expected_identity=None,
+    cadence=None,
 ) -> dict:
     if cancel.is_set():
         raise RuntimeError("Stopped.")
@@ -111,6 +114,7 @@ def sample(
             if expected_identity is not None
             else []
         )
+        + (["--meter-cadence", str(cadence)] if cadence is not None else [])
         + (["--preview"] if preview else [])
         + (["--protection"] if protection else [])
         + (["--region", ",".join(str(v) for v in region)] if region is not None else []),

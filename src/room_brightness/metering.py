@@ -68,6 +68,8 @@ def combine_frames(frames):
     )
     return dict(
         exposure_unstable=bool(exposure_unstable),
+        level_spread=float(np.ptp([frame["level"] for frame in frames])),
+        frame_count=len(frames),
         score=middle,
         possibly_covered=all(frame.get("possibly_covered", False) for frame in frames),
         level=float(np.median([frame["level"] for frame in frames])),
