@@ -82,6 +82,7 @@ DEFAULTS = {
     "restore": True,
     "camera_id": "",
     "fallback_camera_id": "",
+    "display_camera_sources": {},
     "camera_name": "",
     "camera_index": 0,
     "calibration_id": "",
@@ -178,6 +179,16 @@ def validate(raw):
         result["meter_region"] = raw["meter_region"][:]
     if isinstance(raw.get("display_target"), str) and len(raw["display_target"]) <= 1024:
         result["display_target"] = raw["display_target"]
+    sources = raw.get("display_camera_sources")
+    if isinstance(sources, dict):
+        result["display_camera_sources"] = {
+            display: camera
+            for display, camera in list(sources.items())[:20]
+            if isinstance(display, str)
+            and 0 < len(display) <= 1024
+            and isinstance(camera, str)
+            and 0 < len(camera) <= 1024
+        }
     for key in ("profiles", "display_profiles"):
         profiles = raw.get(key, {})
         if isinstance(profiles, dict):

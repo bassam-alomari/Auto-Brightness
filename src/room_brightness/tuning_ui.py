@@ -725,6 +725,47 @@ class BackupCameraDialog(ToolDialog):
         self.accept()
 
 
+class DisplayCameraDialog(ToolDialog):
+    def __init__(self, window):
+        super().__init__(window, ("Camera per additional display", "كاميرا لكل شاشة إضافية"))
+        self.sources = copy.deepcopy(self.engine.preferences["display_camera_sources"])
+        self.choices = []
+        devices = self.engine.devices
+        for display in self.engine.displays:
+            identity = display["id"]
+            if identity == self.engine.preferences["display_target"]:
+                continue
+            self.text(display["name"], display["name"])
+            ids = ["", *(device["id"] for device in devices)]
+            names = [window.tr("Use the main light reading", "استخدم قراءة الإضاءة الرئيسية")]
+            names.extend(device["name"] for device in devices)
+            camera = self.sources.get(identity, "")
+            if camera not in ids:
+                ids.append(camera)
+                names.append(window.tr("Saved camera unavailable", "الكاميرا المحفوظة غير متاحة"))
+            choice = window.combo(names, ids.index(camera), lambda _: None)
+            self.box.addWidget(choice)
+            self.choices.append((identity, ids, choice))
+        self.feedback = self.text("", "")
+        self.button("Save", "حفظ", self.save)
+
+    def save(self):
+        for identity, ids, choice in self.choices:
+            camera = ids[choice.currentIndex()]
+            if camera:
+                self.sources[identity] = camera
+            else:
+                self.sources.pop(identity, None)
+        candidate = copy.deepcopy(self.engine.preferences)
+        candidate["display_camera_sources"] = self.sources
+        try:
+            self.engine.apply_preferences(candidate)
+        except ValueError as error:
+            self.feedback.setText(str(error))
+            return
+        self.accept()
+
+
 class TuningMixin:
     def tuning_settings(self, layout):
         layout.addWidget(
@@ -732,6 +773,7 @@ class TuningMixin:
         )
         for cls, en, ar in [
             (BackupCameraDialog, "Backup camera", "الكاميرا الاحتياطية"),
+            (DisplayCameraDialog, "Camera per additional display", "كاميرا لكل شاشة إضافية"),
             (AmbientSensorDialog, "Windows light sensor", "حساس إضاءة ويندوز"),
             (QuickCalibrationDialog, "Quick calibration", "معايرة سريعة"),
             (CalibrationDialog, "Guided calibration", "المعايرة الموجّهة"),

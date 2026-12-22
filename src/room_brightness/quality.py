@@ -138,7 +138,9 @@ class MultiDisplays:
         self.status = {}
         self.profile_cache = {}
 
-    def process(self, reading, preferences, power, cancel, now=None, factory=DisplayControl):
+    def process(
+        self, reading, preferences, power, cancel, now=None, factory=DisplayControl, meter=None
+    ):
         from .adaptive import AdaptiveController
         from .experience import effective_curve
         from .tuning import transition_duration
@@ -154,6 +156,10 @@ class MultiDisplays:
                 continue
             record = self.states.setdefault(identity, dict(controller=None, original=None, retry=0))
             if now < record["retry"]:
+                continue
+            measurement = meter(identity) if meter else reading
+            if measurement is None or cancel.is_set():
+                self.status[identity] = dict(state="camera_unavailable")
                 continue
             control = factory(identity)
             try:
@@ -178,7 +184,7 @@ class MultiDisplays:
                 )
                 controller.options = {**profile, "custom_points": curve["points"]}
                 controller.image_curve = curve["curve"]
-                wanted = controller.update(reading, current, now)
+                wanted = controller.update(measurement, current, now)
                 if now < controller.hold_until:
                     record["original"] = current
                 if wanted != current and not cancel.is_set():

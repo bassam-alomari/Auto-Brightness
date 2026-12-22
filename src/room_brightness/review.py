@@ -18,7 +18,35 @@ class ReviewEngine:
         )
 
     def update_secondaries(self, reading):
-        self.secondary_displays.process(reading, self.preferences, self.power_mode, self.cancel)
+        from .camera import sample
+
+        sources = self.preferences.get("display_camera_sources", {})
+        active = getattr(self, "meter_camera_override", None) or self.selected_device()
+        cache = {active["id"]: reading} if active else {}
+
+        def meter(identity):
+            camera = sources.get(identity)
+            if camera is None:
+                return reading
+            if camera not in cache:
+                devices = [device for device in self.devices if device["id"] == camera]
+                cache[camera] = None
+                if len(devices) == 1 and not self.cancel.is_set():
+                    try:
+                        cache[camera] = sample(
+                            devices[0]["index"], self.cancel, expected_identity=camera
+                        )
+                    except (RuntimeError, OSError, ValueError):
+                        pass
+            return cache[camera]
+
+        self.secondary_displays.process(
+            reading,
+            self.preferences,
+            self.power_mode,
+            self.cancel,
+            meter=meter if sources else None,
+        )
 
     def handle_error(self, operation, error):
         super().handle_error(operation, error)
