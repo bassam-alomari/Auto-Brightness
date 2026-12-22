@@ -766,12 +766,78 @@ class DisplayCameraDialog(ToolDialog):
         self.accept()
 
 
+DISPLAY_CURVE_KEYS = (
+    "low", "high", "brightness_curve", "custom_points", "power_profiles",
+    "ac_limits", "battery_limits", "power_curves", "separate_power_curves",
+)
+
+
+class ResetDisplayDialog(ToolDialog):
+    def __init__(self, window):
+        super().__init__(window, ("Reset one display", "إعادة ضبط شاشة واحدة"))
+        self.displays = list(self.engine.displays)
+        self.choice = window.combo(
+            [display["name"] for display in self.displays], 0, lambda _: None
+        )
+        self.box.addWidget(self.choice)
+        self.feedback = self.text("", "")
+        self.saved = None
+        self.button("Reset selected display limits and curves", "إعادة حدود ومنحنيات الشاشة", self.reset)
+        self.undo = self.button("Undo this reset", "التراجع عن الضبط", self.restore)
+        self.undo.setEnabled(False)
+
+    def reset(self):
+        from .settings import DEFAULTS
+
+        index = self.choice.currentIndex()
+        if not 0 <= index < len(self.displays):
+            return
+        identity = self.displays[index]["id"]
+        candidate = copy.deepcopy(self.engine.preferences)
+        primary = identity == candidate["display_target"]
+        profile = candidate if primary else candidate["display_profiles"].setdefault(identity, {})
+        saved = {key: copy.deepcopy(profile[key]) for key in DISPLAY_CURVE_KEYS if key in profile}
+        profile.update({key: copy.deepcopy(DEFAULTS[key]) for key in DISPLAY_CURVE_KEYS})
+        if self.apply(candidate):
+            self.saved = identity, primary, saved
+            self.undo.setEnabled(True)
+            self.feedback.setText(self.window.tr("Display settings reset.", "تمت إعادة ضبط إعدادات الشاشة."))
+
+    def restore(self):
+        if self.saved is None:
+            return
+        identity, primary, saved = self.saved
+        candidate = copy.deepcopy(self.engine.preferences)
+        if primary != (identity == candidate["display_target"]):
+            self.feedback.setText(
+                self.window.tr("Restore the previous display selection first.", "أعد تحديد الشاشة السابقة أولًا.")
+            )
+            return
+        profile = candidate if primary else candidate["display_profiles"].setdefault(identity, {})
+        for key in DISPLAY_CURVE_KEYS:
+            profile.pop(key, None)
+        profile.update(saved)
+        if self.apply(candidate):
+            self.saved = None
+            self.undo.setEnabled(False)
+            self.feedback.setText(self.window.tr("Reset undone.", "تم التراجع عن إعادة الضبط."))
+
+    def apply(self, candidate):
+        try:
+            self.engine.apply_preferences(candidate)
+            return True
+        except ValueError as error:
+            self.feedback.setText(str(error))
+            return False
+
+
 class TuningMixin:
     def tuning_settings(self, layout):
         layout.addWidget(
             self.label(self.tr("Calibration and measurement", "المعايرة والقياس"), True)
         )
         for cls, en, ar in [
+            (ResetDisplayDialog, "Reset one display", "إعادة ضبط شاشة واحدة"),
             (BackupCameraDialog, "Backup camera", "الكاميرا الاحتياطية"),
             (DisplayCameraDialog, "Camera per additional display", "كاميرا لكل شاشة إضافية"),
             (AmbientSensorDialog, "Windows light sensor", "حساس إضاءة ويندوز"),
