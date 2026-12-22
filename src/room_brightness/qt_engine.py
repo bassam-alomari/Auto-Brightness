@@ -531,6 +531,18 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
             return self.controller
         return self.secondary_displays.states.get(identity, {}).get("controller")
 
+    def extend_display_hold(self, identity):
+        controller = self.display_hold_controller(identity)
+        now = time.monotonic()
+        if not self.busy and controller and now < controller.hold_until < float("inf"):
+            controller.hold_until += 180
+
+    def toggle_hold_notice(self, enabled):
+        previous = self.preferences["notify_hold_expiry"]
+        self.preferences["notify_hold_expiry"] = enabled
+        if not self.persist():
+            self.preferences["notify_hold_expiry"] = previous
+
     def release_display_hold(self, identity):
         controller = self.display_hold_controller(identity)
         if controller is not None:

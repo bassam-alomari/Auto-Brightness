@@ -201,6 +201,15 @@ class QuickPanel(ToolDialog):
         self.box.addWidget(self.hold_duration)
         self.apply_level = self.button("Set and hold", "ضبط وتثبيت", self.set_quick_brightness)
         self.hold_status = self.text("", "")
+        self.extend_hold = self.button(
+            "Extend hold 3 minutes", "تمديد التثبيت ٣ دقائق", self.extend_selected_hold
+        )
+        from .qt_ui import ToggleSwitch
+
+        notice = ToggleSwitch(window.tr("Notify before hold ends", "تنبيه قبل انتهاء التثبيت"))
+        notice.setChecked(self.engine.preferences["notify_hold_expiry"])
+        notice.toggled.connect(self.engine.toggle_hold_notice)
+        self.box.addWidget(notice)
         self.release_hold = self.button(
             "Resume selected display", "استئناف الشاشة المحددة", self.resume_selected_display
         )
@@ -289,6 +298,12 @@ class QuickPanel(ToolDialog):
         QTimer.singleShot(11000, dialog.reject)
         dialog.open()
 
+    def extend_selected_hold(self):
+        index = self.display_picker.currentIndex()
+        if 0 <= index < len(self.displays):
+            self.engine.extend_display_hold(self.displays[index]["id"])
+            self.refresh()
+
     def resume_selected_display(self):
         index = self.display_picker.currentIndex()
         if 0 <= index < len(self.displays):
@@ -304,6 +319,7 @@ class QuickPanel(ToolDialog):
         )
         remaining = controller.hold_until - time.monotonic() if controller else 0
         self.release_hold.setEnabled(remaining > 0 and not self.engine.busy)
+        self.extend_hold.setEnabled(0 < remaining < float("inf") and not self.engine.busy)
         if math.isinf(remaining):
             message = self.window.tr("Held until resumed", "السطوع ثابت حتى الاستئناف")
         elif remaining > 0:

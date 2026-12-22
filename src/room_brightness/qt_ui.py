@@ -1394,8 +1394,30 @@ class Window(
                 ),
             )
 
+    def notify_expiring_holds(self):
+        e = self.engine
+        if not e.preferences["notify_hold_expiry"] or not e.running or not self.tray.isVisible():
+            return
+        now = time.monotonic()
+        notices = getattr(self, "hold_notices", {})
+        self.hold_notices = {identity: end for identity, end in notices.items() if end > now}
+        for display in e.displays:
+            identity = display["id"]
+            controller = e.display_hold_controller(identity)
+            end = controller.hold_until if controller else 0
+            if 0 < end - now <= 20 and self.hold_notices.get(identity) != end:
+                self.hold_notices[identity] = end
+                self.tray.showMessage(
+                    self.tr("Brightness hold ending", "تثبيت السطوع على وشك الانتهاء"),
+                    self.tr(
+                        "{display} resumes soon. Extend the hold in Quick controls.",
+                        "ستُستأنف {display} قريبًا. مدّد التثبيت من التحكم السريع.",
+                    ).format(display=display["name"]),
+                )
+
     def update_values(self):
         e = self.engine
+        self.notify_expiring_holds()
         self.status_title.setText(e.status_title.get())
         self.status_text.setText(e.status.get())
         reason = self.brightness_reason()

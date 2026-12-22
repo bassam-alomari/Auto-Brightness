@@ -82,6 +82,7 @@ DEFAULTS = {
     "restore": True,
     "camera_id": "",
     "fallback_camera_id": "",
+    "notify_hold_expiry": False,
     "display_camera_sources": {},
     "camera_name": "",
     "camera_index": 0,
@@ -144,6 +145,7 @@ def validate(raw):
 
     for key in (
         "exposure_guard",
+        "notify_hold_expiry",
         "preference_suggestions",
         "multi_display_enabled",
         "cover_guard",
