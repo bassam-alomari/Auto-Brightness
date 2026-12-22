@@ -770,7 +770,7 @@ class App:
                 self.set_status("manual_hold", "manual_help", seconds=round(remaining))
             self.timer = self.root.after(15000, self.tick)
             return
-        device = self.selected_device()
+        device = getattr(self, "meter_camera_override", None) or self.selected_device()
 
         def update():
             def execute(stage, operation, *args, **kwargs):

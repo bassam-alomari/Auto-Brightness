@@ -81,6 +81,7 @@ DEFAULTS = {
     "high": 80,
     "restore": True,
     "camera_id": "",
+    "fallback_camera_id": "",
     "camera_name": "",
     "camera_index": 0,
     "calibration_id": "",
@@ -282,7 +283,7 @@ def validate(raw):
             result["low"] = 10
     if type(raw.get("restore")) is bool:
         result["restore"] = raw["restore"]
-    for key in ("camera_id", "camera_name", "calibration_id"):
+    for key in ("camera_id", "camera_name", "calibration_id", "fallback_camera_id"):
         if isinstance(raw.get(key), str):
             result[key] = raw[key]
     if type(raw.get("camera_index")) is int and raw["camera_index"] >= 0:

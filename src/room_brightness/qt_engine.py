@@ -606,10 +606,28 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
         def done(devices):
             if not self.running:
                 return
-            chosen = next((device for device in devices if device["id"] == self.camera_id), None)
-            if chosen:
+            primary = [device for device in devices if device["id"] == self.camera_id]
+            backup = self.preferences["fallback_camera_id"]
+            fallback = [
+                device for device in devices if backup != self.camera_id and device["id"] == backup
+            ]
+            using_backup = getattr(self, "meter_camera_override", None) is not None
+            use_fallback = (
+                self.preferences["display_target"] != "internal"
+                and len(fallback) == 1
+                and (not using_backup or len(primary) != 1)
+            )
+            if use_fallback or len(primary) == 1:
                 self.devices = devices
-                self.choose_device(chosen)
+                self.meter_camera_override = fallback[0] if use_fallback else None
+                if use_fallback:
+                    self.status.set(
+                        "تُستخدم الكاميرا الاحتياطية للشاشة الخارجية."
+                        if self.language == "ar"
+                        else "Using the backup camera for the external display."
+                    )
+                else:
+                    self.choose_device(primary[0])
                 self.cancel.clear()
                 self.begin_pair_cycle(immediate=True)
             else:
@@ -826,6 +844,8 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
             self.render_status()
 
     def start(self):
+        if not self.running and not self.busy:
+            self.meter_camera_override = None
         self.run_requested = True
         self.check_foreground()
         if not self.pause_reasons:

@@ -694,12 +694,44 @@ class AmbientSensorDialog(ToolDialog):
         e.work(read, done, "ambient_sensor")
 
 
+class BackupCameraDialog(ToolDialog):
+    def __init__(self, window):
+        super().__init__(window, ("Backup camera", "الكاميرا الاحتياطية"))
+        self.text(
+            "For external displays, use this camera if the main camera stops responding.",
+            "للشاشات الخارجية، تُستخدم هذه الكاميرا إذا توقفت الكاميرا الرئيسية عن الاستجابة.",
+        )
+        devices = [device for device in self.engine.devices if device["id"] != self.engine.camera_id]
+        self.identities = ["", *(device["id"] for device in devices)]
+        stored = self.engine.preferences["fallback_camera_id"]
+        names = [window.tr("Keep brightness and retry", "ثبّت السطوع وأعد المحاولة")]
+        names.extend(device["name"] for device in devices)
+        if stored and stored not in self.identities:
+            self.identities.append(stored)
+            names.append(window.tr("Saved camera unavailable", "الكاميرا المحفوظة غير متاحة"))
+        self.choice = window.combo(names, self.identities.index(stored), lambda _: None)
+        self.box.addWidget(self.choice)
+        self.feedback = self.text("", "")
+        self.button("Save", "حفظ", self.save)
+
+    def save(self):
+        candidate = copy.deepcopy(self.engine.preferences)
+        candidate["fallback_camera_id"] = self.identities[self.choice.currentIndex()]
+        try:
+            self.engine.apply_preferences(candidate)
+        except ValueError as error:
+            self.feedback.setText(str(error))
+            return
+        self.accept()
+
+
 class TuningMixin:
     def tuning_settings(self, layout):
         layout.addWidget(
             self.label(self.tr("Calibration and measurement", "المعايرة والقياس"), True)
         )
         for cls, en, ar in [
+            (BackupCameraDialog, "Backup camera", "الكاميرا الاحتياطية"),
             (AmbientSensorDialog, "Windows light sensor", "حساس إضاءة ويندوز"),
             (QuickCalibrationDialog, "Quick calibration", "معايرة سريعة"),
             (CalibrationDialog, "Guided calibration", "المعايرة الموجّهة"),
