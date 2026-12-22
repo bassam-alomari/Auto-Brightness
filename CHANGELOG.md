@@ -1,3 +1,12 @@
+# 0.11.12
+
+- Restore the previous tray brightness unless a setting below 10% is confirmed.
+- Allow choosing a backup camera for external-display sessions when the main camera becomes unavailable.
+- Allow choosing a separate camera for each additional display.
+- Offer an optional hold expiry notification and extend a display hold from Quick controls.
+- Reset brightness limits and curves independently per display, with undo in the reset dialog.
+- Compare camera sampling cadences under steady LED lighting without changing brightness settings.
+
 # 0.11.11
 
 - Add Windows light sensor detection, lux readings, and optional camera-free control in Settings.
