@@ -710,6 +710,8 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
                 self.primary_probe_level = None
                 self.controller.stability = None
                 self.controller.exposure_gate = ExposureGate()
+                self.camera_return_controller = self.controller
+                self.camera_return_until = time.monotonic() + 30
             self.begin_pair_cycle(immediate=True)
             # The immediate tick would otherwise probe again after a slow capture.
             self.next_primary_probe = time.monotonic() + 60

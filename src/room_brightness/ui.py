@@ -821,6 +821,12 @@ class App:
             wanted = execute(
                 "decision", evaluate_target, self.controller, reading, current, now
             ).target
+            if (
+                getattr(self, "camera_return_controller", None) is self.controller
+                and now < self.camera_return_until
+            ):
+                # Different cameras can report different levels in the same room.
+                wanted = max(current - 5, min(current + 5, wanted))
             manual = now < self.controller.hold_until
             if manual:
                 self.original = current
