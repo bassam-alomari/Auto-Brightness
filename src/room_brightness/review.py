@@ -31,13 +31,20 @@ class ReviewEngine:
         def capture(camera, index):
             measurement = None
             try:
-                measurement = sample(index, self.cancel, timeout=6, expected_identity=camera)
+                cadence = self.preferences.get("camera_cadences", {}).get(camera)
+                measurement = sample(
+                    index, self.cancel, timeout=6, expected_identity=camera, cadence=cadence
+                )
             except (RuntimeError, OSError, ValueError):
                 pass
             finally:
                 with self.aux_meter_lock:
                     if measurement is not None and not self.cancel.is_set():
-                        self.aux_meter_readings[camera] = (time.monotonic(), controller, measurement)
+                        self.aux_meter_readings[camera] = (
+                            time.monotonic(),
+                            controller,
+                            measurement,
+                        )
                     else:
                         self.aux_meter_readings.pop(camera, None)
                     self.aux_meter_pending.discard(camera)
@@ -53,7 +60,11 @@ class ReviewEngine:
             with self.aux_meter_lock:
                 cached = self.aux_meter_readings.get(camera)
                 age = now - cached[0] if cached and cached[1] is controller else float("inf")
-                if age >= 5 and camera not in self.aux_meter_pending and len(self.aux_meter_pending) < 2:
+                if (
+                    age >= 5
+                    and camera not in self.aux_meter_pending
+                    and len(self.aux_meter_pending) < 2
+                ):
                     self.aux_meter_pending.add(camera)
                     Thread(target=capture, args=(camera, devices[0]["index"]), daemon=True).start()
                 return cached[2] if age <= 12 else None

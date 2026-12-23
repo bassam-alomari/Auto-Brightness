@@ -856,6 +856,43 @@ class FlickerCheckDialog(ToolDialog):
         )
         self.feedback = self.text("", "")
         self.check = self.button("Compare captures", "مقارنة القراءات", self.compare)
+        self.use = self.button(
+            "Use recommended timing", "استخدم التوقيت المقترح", self.apply_timing
+        )
+        self.use.setEnabled(False)
+        self.undo_timing = self.button("Undo timing change", "التراجع عن تغيير التوقيت", self.undo)
+        self.undo_timing.setEnabled(False)
+        self.recommendation = None
+        self.previous_timing = None
+
+    def apply_timing(self):
+        if self.recommendation:
+            identity, cadence = self.recommendation
+            previous = self.engine.preferences["camera_cadences"].get(identity)
+            if self.save_timing(identity, cadence):
+                self.previous_timing = identity, previous
+                self.undo_timing.setEnabled(True)
+                self.use.setEnabled(False)
+
+    def undo(self):
+        if self.previous_timing and self.save_timing(*self.previous_timing):
+            self.previous_timing = None
+            self.undo_timing.setEnabled(False)
+
+    def save_timing(self, identity, cadence):
+        candidate = copy.deepcopy(self.engine.preferences)
+        values = candidate["camera_cadences"]
+        if cadence is None:
+            values.pop(identity, None)
+        else:
+            values[identity] = cadence
+        try:
+            self.engine.apply_preferences(candidate)
+        except ValueError as error:
+            self.feedback.setText(str(error))
+            return False
+        self.feedback.setText(self.window.tr("Camera timing saved.", "تم حفظ توقيت الكاميرا."))
+        return True
 
     def compare(self):
         from .camera import sample
@@ -871,6 +908,8 @@ class FlickerCheckDialog(ToolDialog):
             return
         e.cancel.clear()
         self.check.setEnabled(False)
+        self.use.setEnabled(False)
+        self.recommendation = None
         self.feedback.setText(self.window.tr("Measuring…", "جارٍ القياس…"))
         region = e.preferences["meter_region"][:]
 
@@ -884,7 +923,7 @@ class FlickerCheckDialog(ToolDialog):
                         expected_identity=device["id"],
                         cadence=cadence,
                     )
-                    for cadence in (150, 110)
+                    for cadence in (150, 110, 110, 150)
                 ]
             except (RuntimeError, ValueError, OSError):
                 return None
@@ -900,10 +939,17 @@ class FlickerCheckDialog(ToolDialog):
                     "البيانات المستقرة غير كافية. كرّر الفحص مع تثبيت المشهد.",
                 )
             else:
+                normal = (spreads[0], spreads[3])
+                fast = (spreads[1], spreads[2])
+                if max(fast) + 0.5 < min(normal):
+                    self.recommendation = device["id"], 110
+                elif max(normal) + 0.5 < min(fast):
+                    self.recommendation = device["id"], 150
+                self.use.setEnabled(self.recommendation is not None)
                 message = self.window.tr(
                     "Brightness spread in camera units · 150 ms: {normal:.1f} · 110 ms: {fast:.1f}. Repeat to check consistency.",
                     "تفاوت سطوع الصورة · ١٥٠ مللي ثانية: {normal:.1f} · ١١٠ مللي ثانية: {fast:.1f}. كرّر الفحص للتحقق.",
-                ).format(normal=spreads[0], fast=spreads[1])
+                ).format(normal=sum(normal) / 2, fast=sum(fast) / 2)
             self.feedback.setText(message)
 
         e.work(work, done, "camera_stability")

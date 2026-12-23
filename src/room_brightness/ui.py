@@ -786,7 +786,8 @@ class App:
             ):
                 self.performance.record("pair_gap", time.perf_counter() - first_finished)
             capture = sample
-            if os.environ.get("AUTO_BRIGHTNESS_REUSE_CAMERA") == "1":
+            cadence = self.preferences.get("camera_cadences", {}).get(device["id"])
+            if cadence is None and os.environ.get("AUTO_BRIGHTNESS_REUSE_CAMERA") == "1":
                 if getattr(self, "camera_worker", None) is None:
                     from .camera_worker import CameraWorker
 
@@ -800,6 +801,7 @@ class App:
                 preview=self.preview_enabled,
                 region=self.preferences.get("meter_region"),
                 expected_identity=device["id"],
+                **({"cadence": cadence} if cadence is not None else {}),
                 **({"protection": True} if self.preferences.get("spatial_protection") else {}),
             )
             if hasattr(self, "performance"):

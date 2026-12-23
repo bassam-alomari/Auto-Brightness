@@ -82,6 +82,7 @@ DEFAULTS = {
     "restore": True,
     "camera_id": "",
     "fallback_camera_id": "",
+    "camera_cadences": {},
     "notify_hold_expiry": False,
     "display_camera_sources": {},
     "camera_name": "",
@@ -202,6 +203,16 @@ def validate(raw):
                 ):
                     clean = validate({k: v for k, v in values.items() if k in PROFILE_KEYS})
                     result[key][name] = {k: clean[k] for k in PROFILE_KEYS if k in values}
+    cadences = raw.get("camera_cadences")
+    if isinstance(cadences, dict):
+        result["camera_cadences"] = {
+            camera: cadence
+            for camera, cadence in list(cadences.items())[:20]
+            if isinstance(camera, str)
+            and 0 < len(camera) <= 1024
+            and type(cadence) is int
+            and cadence in (110, 150)
+        }
     from .lifecycle import CAMERA_KEYS
 
     camera_profiles = raw.get("camera_profiles", {})
