@@ -225,6 +225,9 @@ class QuickPanel(ToolDialog):
             )
         )
         self.select_quick_display(self.display_picker.currentIndex())
+        self.dim_recovery = self.button(
+            "Review interrupted dimming", "مراجعة تجربة السطوع المنقطعة", self.review_dim_trial
+        )
         self.start_button = self.button(
             "Start automatic", "تشغيل الوضع التلقائي", self.engine.start
         )
@@ -279,6 +282,24 @@ class QuickPanel(ToolDialog):
             duration = (3, 15, None)[self.hold_duration.currentIndex()]
             self.engine.hold_display_brightness(
                 self.displays[index]["id"], self.level.value(), duration, self.confirm_dim
+            )
+
+    def review_dim_trial(self):
+        choice = QMessageBox.question(
+            self,
+            self.window.tr("Interrupted brightness trial", "تجربة سطوع منقطعة"),
+            self.window.tr(
+                "Restore the previous brightness if the display still matches the trial? No discards the saved trial.",
+                "استعادة السطوع السابق إذا بقيت الشاشة على قيمة التجربة؟ اختيار لا يمسح سجل التجربة.",
+            ),
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No
+            | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if choice != QMessageBox.StandardButton.Cancel:
+            self.engine.recover_dim_trial(
+                choice == QMessageBox.StandardButton.Yes, lambda _: self.refresh()
             )
 
     def confirm_dim(self, confirmed):
@@ -371,6 +392,8 @@ class QuickPanel(ToolDialog):
             and not self.engine.pause_reasons
             and self.engine.trial_original is None
         )
+        self.dim_recovery.setVisible((self.engine.directory / "pending-dim.json").is_file())
+        self.dim_recovery.setEnabled(not self.engine.running and not self.engine.busy)
         self.refresh_display_hold()
         self.retry_camera_button.setVisible(
             self.engine.running and self.engine.diagnostic == "camera_retry"

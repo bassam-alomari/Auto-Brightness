@@ -583,21 +583,35 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
                 controller.needs_anchor = True
 
         def write():
+            import json
+            from .recovery import write_atomic
+
             if value >= 10:
                 return control.write(value), True
             if confirm_dim is None:
                 raise ValueError("Very low brightness requires confirmation.")
             from threading import Event
 
+            journal = self.directory / "pending-dim.json"
+            if journal.exists():
+                raise RuntimeError(
+                    "Review the previous low brightness trial in Quick controls first."
+                )
             previous = control.read()
+            journal.parent.mkdir(parents=True, exist_ok=True)
+            write_atomic(
+                journal, json.dumps({"display": identity, "previous": previous, "dim": value})
+            )
             actual = control.write(value)
             confirmed = Event()
             self.events.put(("tray", lambda: confirm_dim(confirmed), None))
             if confirmed.wait(12):
+                journal.unlink(missing_ok=True)
                 return actual, True
             current = control.read()
             if current == actual:
                 current = control.write(previous)
+            journal.unlink(missing_ok=True)
             return current, False
 
         def completed(result):
@@ -606,6 +620,41 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
                 done(actual)
 
         self.work(write, completed, "quick_brightness")
+
+    def recover_dim_trial(self, restore, done):
+        import json
+        from .quality import DisplayControl
+
+        journal = self.directory / "pending-dim.json"
+        if self.busy or self.running or self.resume_pending or self.pause_reasons:
+            return
+
+        def recover():
+            if not journal.is_file():
+                return False
+            with journal.open("rb") as stream:
+                pending = json.loads(stream.read(8192))
+            if not restore:
+                journal.unlink()
+                return False
+            identity, previous, dim = pending["display"], pending["previous"], pending["dim"]
+            if (
+                not isinstance(identity, str)
+                or type(previous) is not int
+                or not 0 <= previous <= 100
+                or type(dim) is not int
+                or not 0 <= dim < 10
+                or not any(display["id"] == identity for display in self.displays)
+            ):
+                raise RuntimeError("The display from the interrupted trial is unavailable.")
+            control = DisplayControl(identity)
+            restored = control.read() == dim
+            if restored:
+                control.write(previous)
+            journal.unlink()
+            return restored
+
+        self.work(recover, done, "recover_dim")
 
     def tick(self):
         # Probe only between pairs, so two different cameras never form one pair.
@@ -635,7 +684,9 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
                 if len(devices) != 1:
                     return None
                 chosen = devices[0]
-                reading = sample(chosen["index"], self.cancel, timeout=6, expected_identity=primary_id)
+                reading = sample(
+                    chosen["index"], self.cancel, timeout=6, expected_identity=primary_id
+                )
                 if (
                     reading.get("confidence", 0) >= 0.35
                     and not reading.get("possibly_covered")
