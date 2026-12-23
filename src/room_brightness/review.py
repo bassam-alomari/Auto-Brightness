@@ -1,6 +1,7 @@
 """Explicit multi-display coordination and non-persistent, review-only learning evidence."""
 
 import time
+from threading import Lock, Thread
 from .quality import MultiDisplays, PreferenceEvidence
 from .experience import effective_curve
 
@@ -9,6 +10,9 @@ class ReviewEngine:
     def init_review(self):
         self.secondary_displays = MultiDisplays()
         self.preference_evidence = PreferenceEvidence()
+        self.aux_meter_lock = Lock()
+        self.aux_meter_pending = set()
+        self.aux_meter_readings = {}
 
     @property
     def multi_active(self):
@@ -22,23 +26,37 @@ class ReviewEngine:
 
         sources = self.preferences.get("display_camera_sources", {})
         active = getattr(self, "meter_camera_override", None) or self.selected_device()
-        cache = {active["id"]: reading} if active else {}
+        controller = self.controller
+
+        def capture(camera, index):
+            measurement = None
+            try:
+                measurement = sample(index, self.cancel, timeout=6, expected_identity=camera)
+            except (RuntimeError, OSError, ValueError):
+                pass
+            finally:
+                with self.aux_meter_lock:
+                    if measurement is not None and not self.cancel.is_set():
+                        self.aux_meter_readings[camera] = (time.monotonic(), controller, measurement)
+                    else:
+                        self.aux_meter_readings.pop(camera, None)
+                    self.aux_meter_pending.discard(camera)
 
         def meter(identity):
             camera = sources.get(identity)
-            if camera is None:
+            if camera is None or (active and camera == active["id"]):
                 return reading
-            if camera not in cache:
-                devices = [device for device in self.devices if device["id"] == camera]
-                cache[camera] = None
-                if len(devices) == 1 and not self.cancel.is_set():
-                    try:
-                        cache[camera] = sample(
-                            devices[0]["index"], self.cancel, expected_identity=camera
-                        )
-                    except (RuntimeError, OSError, ValueError):
-                        pass
-            return cache[camera]
+            devices = [device for device in self.devices if device["id"] == camera]
+            if len(devices) != 1 or self.cancel.is_set():
+                return None
+            now = time.monotonic()
+            with self.aux_meter_lock:
+                cached = self.aux_meter_readings.get(camera)
+                age = now - cached[0] if cached and cached[1] is controller else float("inf")
+                if age >= 5 and camera not in self.aux_meter_pending and len(self.aux_meter_pending) < 2:
+                    self.aux_meter_pending.add(camera)
+                    Thread(target=capture, args=(camera, devices[0]["index"]), daemon=True).start()
+                return cached[2] if age <= 12 else None
 
         self.secondary_displays.process(
             reading,
