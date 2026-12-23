@@ -384,6 +384,19 @@ class QuickPanel(ToolDialog):
                 if status.get("waiting_for_display")
                 else ""
             )
+        if 0 <= index < len(self.displays):
+            age = self.engine.auxiliary_reading_age(self.displays[index]["id"])
+            if age is not None:
+                reading = (
+                    self.window.tr(
+                        "Waiting for a fresh camera reading", "بانتظار قراءة كاميرا حديثة"
+                    )
+                    if age > 12
+                    else self.window.tr(
+                        "Camera reading: {seconds}s ago", "قراءة الكاميرا قبل {seconds} ثانية"
+                    ).format(seconds=int(age))
+                )
+                message = "\n".join(filter(None, (message, reading)))
         self.hold_status.setText(message)
 
     def pause_for(self, index):

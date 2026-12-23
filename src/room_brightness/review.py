@@ -13,6 +13,18 @@ class ReviewEngine:
         self.aux_meter_lock = Lock()
         self.aux_meter_pending = set()
         self.aux_meter_readings = {}
+        self.aux_meter_cursor = 0
+
+    def auxiliary_reading_age(self, identity):
+        camera = self.preferences["display_camera_sources"].get(identity)
+        active = getattr(self, "meter_camera_override", None) or self.selected_device()
+        if not camera or (active and active["id"] == camera):
+            return None
+        with self.aux_meter_lock:
+            cached = self.aux_meter_readings.get(camera)
+            if cached and cached[1] is self.controller:
+                return max(0, time.monotonic() - cached[0])
+        return float("inf")
 
     @property
     def multi_active(self):
@@ -69,9 +81,19 @@ class ReviewEngine:
                     Thread(target=capture, args=(camera, devices[0]["index"]), daemon=True).start()
                 return cached[2] if age <= 12 else None
 
+        preferences = self.preferences
+        targets = preferences["multi_display_targets"]
+        if sources and targets:
+            # Give devices skipped by the two-worker cap the next first chance.
+            offset = self.aux_meter_cursor % len(targets)
+            self.aux_meter_cursor = (offset + 1) % len(targets)
+            preferences = {
+                **preferences,
+                "multi_display_targets": targets[offset:] + targets[:offset],
+            }
         self.secondary_displays.process(
             reading,
-            self.preferences,
+            preferences,
             self.power_mode,
             self.cancel,
             meter=meter if sources else None,
