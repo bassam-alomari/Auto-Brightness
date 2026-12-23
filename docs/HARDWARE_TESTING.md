@@ -2,6 +2,20 @@
 
 Tests use synthetic images and mock hardware/registry access. Run these checks on the actual device before claiming measured accuracy or compatibility.
 
+## Comparing Windows releases
+
+Use the same device, camera, display and power mode for both builds. For the
+startup smoke path, run:
+
+    python -m room_brightness.startup_benchmark NEW.exe --baseline OLD.exe
+
+For first automatic adjustment and camera active time, record equal-duration
+sessions with the same lighting sequence after a fresh launch each time.
+Export diagnostics from both builds and append
+`--reports baseline.json candidate.json` to the command. Both reports must
+include session performance metrics. Startup smoke timing includes app
+initialization and its built-in smoke-test delay.
+
 ## Windows
 
 - [ ] Install, launch, select the correct named camera and press Start once.

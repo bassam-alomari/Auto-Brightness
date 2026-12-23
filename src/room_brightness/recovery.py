@@ -239,4 +239,5 @@ def diagnostic_report(engine, version, now=None):
     if performance is not None:
         report["stage_median_ms"] = performance.timing_summary()
         report["stage_p95_ms"] = performance.timing_p95()
+        report["session_performance"] = performance.session_metrics()
     return report

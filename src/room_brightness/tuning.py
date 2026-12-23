@@ -221,6 +221,16 @@ class Performance:
                 setattr(self, attr, getattr(self, attr) + value)
         self.captures += 1
 
+    def session_metrics(self):
+        with self._timing_lock:
+            first_change = self._first_change_ms
+        return {
+            "first_change_ms": first_change,
+            "camera_seconds": round(self.camera_seconds, 2),
+            "uptime_seconds": round(time.monotonic() - self.started, 2),
+            "camera_captures": self.captures,
+        }
+
     def snapshot(self):
         now, cpu = time.monotonic(), time.process_time()
         percent = max(0, 100 * (cpu - self.last_cpu) / max(0.001, now - self.last_time))
