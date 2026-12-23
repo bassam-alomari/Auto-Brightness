@@ -1,3 +1,12 @@
+# 0.11.13
+
+- Probe the primary Windows camera while the backup is active and switch back after two stable readings.
+- Save recovery information for interrupted low brightness trials and offer a guarded restore.
+- Sample cameras for additional displays in the background and skip stale measurements.
+- Show low-brightness confirmation on another monitor when its Windows display route is known.
+- Repeat LED timing checks and offer a reversible, camera-specific timing recommendation.
+- Optionally export display profiles, camera assignments, and hold notifications with device matching on import.
+
 # 0.11.12
 
 - Restore the previous tray brightness unless a setting below 10% is confirmed.
