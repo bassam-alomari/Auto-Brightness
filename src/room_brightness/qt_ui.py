@@ -955,6 +955,11 @@ class Window(
         left.addWidget(help_button)
         self.decision_label = self.label("")
         left.addWidget(self.decision_label)
+        self.dim_resume_button = QPushButton(
+            self.tr("Review interrupted brightness trial", "مراجعة تجربة السطوع المنقطعة")
+        )
+        self.dim_resume_button.clicked.connect(self.offer_dim_recovery)
+        left.addWidget(self.dim_resume_button)
         session_button = QPushButton(self.tr("Session and updates", "الجلسة والتحديثات"))
         self.session_home_button = session_button
         session_button.clicked.connect(self.session_dialog)
@@ -1425,6 +1430,10 @@ class Window(
         self.reason_text.setVisible(bool(reason) and (e.busy or e.running or bool(e.pause_reasons)))
         self.status_text.setVisible(bool(e.status.get()))
         if self.page == "home":
+            self.dim_resume_button.setVisible((e.directory / "pending-dim.json").is_file())
+            self.dim_resume_button.setEnabled(
+                not (e.busy or e.running or e.resume_pending or e.pause_reasons)
+            )
             trial = e.trial_original is not None
             for widget in (self.trial_label, self.trial_keep, self.trial_revert):
                 widget.setVisible(trial)

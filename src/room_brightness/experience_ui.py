@@ -285,22 +285,7 @@ class QuickPanel(ToolDialog):
             )
 
     def review_dim_trial(self):
-        choice = QMessageBox.question(
-            self,
-            self.window.tr("Interrupted brightness trial", "تجربة سطوع منقطعة"),
-            self.window.tr(
-                "Restore the previous brightness if the display still matches the trial? No discards the saved trial.",
-                "استعادة السطوع السابق إذا بقيت الشاشة على قيمة التجربة؟ اختيار لا يمسح سجل التجربة.",
-            ),
-            QMessageBox.StandardButton.Yes
-            | QMessageBox.StandardButton.No
-            | QMessageBox.StandardButton.Cancel,
-            QMessageBox.StandardButton.Cancel,
-        )
-        if choice != QMessageBox.StandardButton.Cancel:
-            self.engine.recover_dim_trial(
-                choice == QMessageBox.StandardButton.Yes, lambda _: self.refresh()
-            )
+        self.window.offer_dim_recovery()
 
     def confirm_dim(self, confirmed, identity):
         dialog = QMessageBox(self.window)
@@ -533,6 +518,24 @@ class ExperienceMixin:
     def open_experience(self, kind):
         self.experience_dialog = kind(self)
         self.experience_dialog.open()
+
+    def offer_dim_recovery(self):
+        choice = QMessageBox.question(
+            self,
+            self.tr("Interrupted brightness trial", "تجربة سطوع منقطعة"),
+            self.tr(
+                "Restore the previous brightness if the display still matches the trial? No discards the saved trial.",
+                "استعادة السطوع السابق إذا بقيت الشاشة على قيمة التجربة؟ اختيار لا يمسح سجل التجربة.",
+            ),
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No
+            | QMessageBox.StandardButton.Cancel,
+            QMessageBox.StandardButton.Cancel,
+        )
+        if choice != QMessageBox.StandardButton.Cancel:
+            self.engine.recover_dim_trial(
+                choice == QMessageBox.StandardButton.Yes, lambda _: self.update_values()
+            )
 
     def quick_panel(self):
         signature = (self.engine.language, self.engine.preferences["arabic_dialect"])
