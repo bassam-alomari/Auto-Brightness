@@ -107,7 +107,9 @@ def export_preferences(settings, *, include_devices=False):
     return document
 
 
-def import_device_preferences(document, settings, displays, cameras):
+def import_device_preferences(
+    document, settings, displays, cameras, *, display_map=None, camera_map=None
+):
     from .settings import validate
 
     raw = document.get("devices")
@@ -116,8 +118,14 @@ def import_device_preferences(document, settings, displays, cameras):
     validated = validate({key: raw[key] for key in DEVICE_BACKUP_KEYS if key in raw})
     result = copy.deepcopy(settings)
     matched = skipped = 0
+    display_map = display_map or {}
+    camera_map = camera_map or {}
     for key in ("display_profiles", "display_camera_sources", "camera_cadences"):
         for identity, value in validated[key].items():
+            mapping = camera_map if key == "camera_cadences" else display_map
+            identity = mapping.get(identity, identity)
+            if key == "display_camera_sources":
+                value = camera_map.get(value, value)
             available = identity in (cameras if key == "camera_cadences" else displays)
             if available and (key != "display_camera_sources" or value in cameras):
                 result[key][identity] = value
@@ -125,6 +133,7 @@ def import_device_preferences(document, settings, displays, cameras):
             else:
                 skipped += 1
     fallback = validated["fallback_camera_id"]
+    fallback = camera_map.get(fallback, fallback)
     if fallback in cameras:
         result["fallback_camera_id"] = fallback
         matched += 1

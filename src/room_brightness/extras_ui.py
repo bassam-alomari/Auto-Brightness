@@ -385,11 +385,17 @@ class ExtrasMixin:
 
             document = json.loads(file.read_text(encoding="utf-8"))
             settings = import_preferences(document, self.engine.preferences)
+            assignments = self.match_import_devices(document)
+            if assignments is None:
+                return
+            display_map, camera_map = assignments
             settings, matched, skipped = import_device_preferences(
                 document,
                 settings,
                 {display["id"] for display in self.engine.displays},
                 {device["id"] for device in self.engine.devices},
+                display_map=display_map,
+                camera_map=camera_map,
             )
             summary = (
                 self.tr("Import these settings?", "هل تريد استيراد هذه الإعدادات؟")
@@ -411,6 +417,61 @@ class ExtrasMixin:
             self.build()
         except (OSError, ValueError, TypeError) as error:
             self.message_error(error)
+
+    def match_import_devices(self, document):
+        from .settings import validate
+
+        raw = document.get("devices")
+        if not isinstance(raw, dict):
+            return {}, {}
+        keys = (
+            "display_profiles",
+            "display_camera_sources",
+            "camera_cadences",
+            "fallback_camera_id",
+        )
+        devices = validate({key: raw[key] for key in keys if key in raw})
+        displays = set(devices["display_profiles"]) | set(devices["display_camera_sources"])
+        cameras = set(devices["camera_cadences"]) | set(devices["display_camera_sources"].values())
+        if devices["fallback_camera_id"]:
+            cameras.add(devices["fallback_camera_id"])
+        mappings = []
+        for identities, available, label in (
+            (displays, self.engine.displays, self.tr("Display", "الشاشة")),
+            (cameras, self.engine.devices, self.tr("Camera", "الكاميرا")),
+        ):
+            mapping = {}
+            reserved = {device["id"] for device in available} & identities
+            for old in sorted(identities - reserved):
+                choices = [device for device in available if device["id"] not in reserved]
+                if not choices:
+                    break
+                labels = [self.tr("Skip", "تخطّي")]
+                labels.extend(f"{i + 1}. {device['name']}" for i, device in enumerate(choices))
+                title = old
+                try:
+                    parts = json.loads(old)
+                    if isinstance(parts, list) and parts and isinstance(parts[-1], str):
+                        title = parts[-1]
+                except ValueError:
+                    pass
+                selected, accepted = QInputDialog.getItem(
+                    self,
+                    self.tr("Match backup device", "مطابقة جهاز النسخة الاحتياطية"),
+                    f"{label}: {title[:160]}",
+                    labels,
+                    0,
+                    False,
+                )
+                if not accepted:
+                    return None
+                index = labels.index(selected)
+                if index:
+                    identity = choices[index - 1]["id"]
+                    mapping[old] = identity
+                    reserved.add(identity)
+            mappings.append(mapping)
+        return tuple(mappings)
 
     def reset_options(self):
         from .settings import DEFAULTS
