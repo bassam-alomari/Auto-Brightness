@@ -1,3 +1,11 @@
+# 0.11.14
+
+- Limit brightness steps during the transition back to the primary camera.
+- Review interrupted low-brightness trials directly from the main dashboard.
+- Rotate auxiliary camera priority and show the age of each display's measurement.
+- Explicitly remap unmatched backup display and camera settings before importing.
+- Compare packaged startup timing and local session performance across builds.
+
 # 0.11.13
 
 - Probe the primary Windows camera while the backup is active and switch back after two stable readings.
