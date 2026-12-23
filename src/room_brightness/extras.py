@@ -87,12 +87,52 @@ def crop_frame(frame, region):
     return crop
 
 
-def export_preferences(settings):
-    return {
+DEVICE_BACKUP_KEYS = (
+    "display_profiles",
+    "display_camera_sources",
+    "fallback_camera_id",
+    "notify_hold_expiry",
+    "camera_cadences",
+)
+
+
+def export_preferences(settings, *, include_devices=False):
+    document = {
         "app": "Auto Brightness",
         "format": 1,
         "settings": {key: copy.deepcopy(settings[key]) for key in PORTABLE_KEYS},
     }
+    if include_devices:
+        document["devices"] = {key: copy.deepcopy(settings[key]) for key in DEVICE_BACKUP_KEYS}
+    return document
+
+
+def import_device_preferences(document, settings, displays, cameras):
+    from .settings import validate
+
+    raw = document.get("devices")
+    if not isinstance(raw, dict):
+        return settings, 0, 0
+    validated = validate({key: raw[key] for key in DEVICE_BACKUP_KEYS if key in raw})
+    result = copy.deepcopy(settings)
+    matched = skipped = 0
+    for key in ("display_profiles", "display_camera_sources", "camera_cadences"):
+        for identity, value in validated[key].items():
+            available = identity in (cameras if key == "camera_cadences" else displays)
+            if available and (key != "display_camera_sources" or value in cameras):
+                result[key][identity] = value
+                matched += 1
+            else:
+                skipped += 1
+    fallback = validated["fallback_camera_id"]
+    if fallback in cameras:
+        result["fallback_camera_id"] = fallback
+        matched += 1
+    elif fallback:
+        skipped += 1
+    if type(raw.get("notify_hold_expiry")) is bool:
+        result["notify_hold_expiry"] = validated["notify_hold_expiry"]
+    return validate(result), matched, skipped
 
 
 def import_preferences(document, current):

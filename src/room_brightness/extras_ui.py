@@ -334,10 +334,29 @@ class ExtrasMixin:
         if not path:
             return
         try:
+            device_choice = QMessageBox.question(
+                self,
+                self.tr("Include device settings?", "إدراج إعدادات الأجهزة؟"),
+                self.tr(
+                    "Include local monitor and camera identifiers, profiles, and hold alerts?",
+                    "هل تريد تضمين معرّفات الشاشات والكاميرات المحلية وملفاتها وتنبيهات التثبيت؟",
+                ),
+                QMessageBox.StandardButton.Yes
+                | QMessageBox.StandardButton.No
+                | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.No,
+            )
+            if device_choice == QMessageBox.StandardButton.Cancel:
+                return
             self.engine.persist()
             Path(path).write_text(
                 json.dumps(
-                    export_preferences(self.engine.preferences), ensure_ascii=False, indent=2
+                    export_preferences(
+                        self.engine.preferences,
+                        include_devices=device_choice == QMessageBox.StandardButton.Yes,
+                    ),
+                    ensure_ascii=False,
+                    indent=2,
                 ),
                 encoding="utf-8",
             )
@@ -362,8 +381,15 @@ class ExtrasMixin:
             file = Path(path)
             if file.stat().st_size > 65536:
                 raise ValueError("Settings file is too large.")
-            settings = import_preferences(
-                json.loads(file.read_text(encoding="utf-8")), self.engine.preferences
+            from .extras import import_device_preferences
+
+            document = json.loads(file.read_text(encoding="utf-8"))
+            settings = import_preferences(document, self.engine.preferences)
+            settings, matched, skipped = import_device_preferences(
+                document,
+                settings,
+                {display["id"] for display in self.engine.displays},
+                {device["id"] for device in self.engine.devices},
             )
             summary = (
                 self.tr("Import these settings?", "هل تريد استيراد هذه الإعدادات؟")
@@ -371,6 +397,11 @@ class ExtrasMixin:
                 + self.tr("Intervals", "فترات الفحص")
                 + f": {settings['interval_ac']} / {settings['interval_battery']} s"
             )
+            if isinstance(document.get("devices"), dict):
+                summary += "\n" + self.tr(
+                    "Device entries matched: {matched}. Skipped: {skipped}. Reassign skipped cameras in Measurement settings.",
+                    "إعدادات أجهزة مطابقة: {matched}. تم تخطّي: {skipped}. أعد ربط الكاميرات المتخطاة في إعدادات القياس.",
+                ).format(matched=matched, skipped=skipped)
             if (
                 QMessageBox.question(self, self.tr("Import settings", "استيراد الإعدادات"), summary)
                 != QMessageBox.StandardButton.Yes
