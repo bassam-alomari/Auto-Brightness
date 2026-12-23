@@ -607,6 +607,64 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
 
         self.work(write, completed, "quick_brightness")
 
+    def tick(self):
+        # Probe only between pairs, so two different cameras never form one pair.
+        now = time.monotonic()
+        if (
+            not self.running
+            or self.busy
+            or self.pause_reasons
+            or not getattr(self, "meter_camera_override", None)
+            or getattr(self, "pair_first", None) is not None
+            or now < getattr(self, "next_primary_probe", 0)
+        ):
+            return super().tick()
+
+        from .camera import sample
+        from .quality import ExposureGate
+        from subprocess import TimeoutExpired
+
+        self.timer = None
+        self.next_primary_probe = now + 60
+        primary_id = self.camera_id
+        override = self.meter_camera_override
+
+        def probe():
+            try:
+                devices = [device for device in ui.list_devices() if device["id"] == primary_id]
+                if len(devices) != 1:
+                    return None
+                chosen = devices[0]
+                reading = sample(chosen["index"], self.cancel, timeout=6, expected_identity=primary_id)
+                if (
+                    reading.get("confidence", 0) >= 0.35
+                    and not reading.get("possibly_covered")
+                    and not reading.get("exposure_unstable")
+                ):
+                    return chosen, reading["level"]
+            except (RuntimeError, OSError, ValueError, TimeoutExpired):
+                pass
+            return None
+
+        def done(result):
+            if not self.running or self.pause_reasons or self.meter_camera_override is not override:
+                return
+            previous = getattr(self, "primary_probe_level", None)
+            self.primary_probe_level = result[1] if result else None
+            if result and previous is not None and abs(result[1] - previous) <= 3:
+                device = result[0]
+                self.devices = [d for d in self.devices if d["id"] != primary_id] + [device]
+                self.choose_device(device)
+                self.meter_camera_override = None
+                self.primary_probe_level = None
+                self.controller.stability = None
+                self.controller.exposure_gate = ExposureGate()
+            self.begin_pair_cycle(immediate=True)
+            # The immediate tick would otherwise probe again after a slow capture.
+            self.next_primary_probe = time.monotonic() + 60
+
+        self.work(probe, done, "primary_camera_probe")
+
     def retry_camera(self):
         self.timer = None
         if not self.running or self.pause_reasons:
@@ -633,6 +691,8 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
                 self.devices = devices
                 self.meter_camera_override = fallback[0] if use_fallback else None
                 if use_fallback:
+                    self.primary_probe_level = None
+                    self.next_primary_probe = time.monotonic() + 60
                     self.status.set(
                         "تُستخدم الكاميرا الاحتياطية للشاشة الخارجية."
                         if self.language == "ar"
