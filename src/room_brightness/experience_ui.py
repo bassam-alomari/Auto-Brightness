@@ -302,7 +302,7 @@ class QuickPanel(ToolDialog):
                 choice == QMessageBox.StandardButton.Yes, lambda _: self.refresh()
             )
 
-    def confirm_dim(self, confirmed):
+    def confirm_dim(self, confirmed, identity):
         dialog = QMessageBox(self.window)
         dialog.setWindowTitle(self.window.tr("Keep brightness?", "الاحتفاظ بالسطوع؟"))
         dialog.setText(
@@ -316,8 +316,51 @@ class QuickPanel(ToolDialog):
         dialog.finished.connect(
             lambda result: confirmed.set() if result == QMessageBox.StandardButton.Yes else None
         )
+        destination = self.dim_confirmation_screen(identity)
+        if destination is not None:
+            dialog.winId()
+            dialog.windowHandle().setScreen(destination)
+            dialog.adjustSize()
+            dialog.move(destination.availableGeometry().center() - dialog.rect().center())
         QTimer.singleShot(11000, dialog.reject)
         dialog.open()
+
+    def dim_confirmation_screen(self, identity):
+        def route_for(key):
+            try:
+                return json.loads(key)[1]
+            except (TypeError, ValueError, KeyError, IndexError):
+                return None
+
+        screens = QApplication.screens()
+        if len(screens) < 2:
+            return None
+        if identity == "internal":
+            routes = {route_for(display["id"]) for display in self.displays}
+            return next(
+                (
+                    screen
+                    for screen in screens
+                    if screen.name() in routes
+                    and all(
+                        other is screen or not screen.geometry().intersects(other.geometry())
+                        for other in screens
+                    )
+                ),
+                None,
+            )
+        route = route_for(identity)
+        dimmed = next((screen for screen in screens if screen.name() == route), None)
+        if dimmed is None:
+            return None
+        return next(
+            (
+                screen
+                for screen in screens
+                if screen is not dimmed and not screen.geometry().intersects(dimmed.geometry())
+            ),
+            None,
+        )
 
     def extend_selected_hold(self):
         index = self.display_picker.currentIndex()

@@ -604,7 +604,7 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
             )
             actual = control.write(value)
             confirmed = Event()
-            self.events.put(("tray", lambda: confirm_dim(confirmed), None))
+            self.events.put(("tray", lambda: confirm_dim(confirmed, identity), None))
             if confirmed.wait(12):
                 journal.unlink(missing_ok=True)
                 return actual, True
