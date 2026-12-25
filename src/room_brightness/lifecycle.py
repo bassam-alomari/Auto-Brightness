@@ -36,9 +36,9 @@ class Lifecycle:
             self.lifecycle_timer = self.root.after(2000, self.lifecycle_tick)
 
     def option_snapshot(self, options):
-        from .extras import PORTABLE_KEYS
+        from .extras import DEVICE_BACKUP_KEYS, PORTABLE_KEYS
 
-        return {key: copy.deepcopy(options[key]) for key in PORTABLE_KEYS}
+        return {key: copy.deepcopy(options[key]) for key in (*PORTABLE_KEYS, *DEVICE_BACKUP_KEYS)}
 
     def record_options(self, options):
         current = self.option_snapshot(options)

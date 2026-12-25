@@ -202,7 +202,17 @@ def validate(raw):
                     and isinstance(values, dict)
                 ):
                     clean = validate({k: v for k, v in values.items() if k in PROFILE_KEYS})
-                    result[key][name] = {k: clean[k] for k in PROFILE_KEYS if k in values}
+                    profile = {k: clean[k] for k in PROFILE_KEYS if k in values}
+                    # A profile can override either endpoint independently.
+                    # The effective pair is checked after merging with the active settings.
+                    if ("low" in values) != ("high" in values):
+                        bound = "low" if "low" in values else "high"
+                        value = values[bound]
+                        if type(value) is int and (
+                            0 <= value < 100 if bound == "low" else 0 < value <= 100
+                        ):
+                            profile[bound] = value
+                    result[key][name] = profile
     cadences = raw.get("camera_cadences")
     if isinstance(cadences, dict):
         result["camera_cadences"] = {

@@ -408,15 +408,64 @@ class ExtrasMixin:
                     "Device entries matched: {matched}. Skipped: {skipped}. Reassign skipped cameras in Measurement settings.",
                     "إعدادات أجهزة مطابقة: {matched}. تم تخطّي: {skipped}. أعد ربط الكاميرات المتخطاة في إعدادات القياس.",
                 ).format(matched=matched, skipped=skipped)
-            if (
-                QMessageBox.question(self, self.tr("Import settings", "استيراد الإعدادات"), summary)
-                != QMessageBox.StandardButton.Yes
-            ):
+            review = QMessageBox(self)
+            review.setWindowTitle(self.tr("Import settings", "استيراد الإعدادات"))
+            review.setTextFormat(Qt.TextFormat.PlainText)
+            review.setText(summary)
+            review.setInformativeText(
+                self.tr(
+                    "To undo, open Session and updates and choose Undo last settings change.",
+                    "للتراجع، افتح الجلسة والتحديثات واختر التراجع عن آخر تغيير للإعدادات.",
+                )
+            )
+            review.setDetailedText(self.import_display_changes(settings))
+            review.setStandardButtons(
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+            )
+            review.setDefaultButton(QMessageBox.StandardButton.No)
+            if review.exec() != QMessageBox.StandardButton.Yes:
                 return
             self.engine.apply_preferences(settings)
             self.build()
         except (OSError, ValueError, TypeError) as error:
             self.message_error(error)
+
+    def import_display_changes(self, after):
+        before = self.engine.preferences
+        labels = {
+            "low": self.tr("Minimum", "الحد الأدنى"),
+            "high": self.tr("Maximum", "الحد الأعلى"),
+            "brightness_curve": self.tr("Curve", "المنحنى"),
+            "ac_limits": self.tr("Charger range", "نطاق الشاحن"),
+            "battery_limits": self.tr("Battery range", "نطاق البطارية"),
+        }
+        cameras = {device["id"]: device["name"] for device in self.engine.devices}
+        lines = []
+        for display in self.engine.displays:
+            identity = display["id"]
+            if identity == before["display_target"]:
+                previous, proposed = before, after
+            else:
+                previous = {**before, **before["display_profiles"].get(identity, {})}
+                proposed = {**after, **after["display_profiles"].get(identity, {})}
+            changes = [
+                f"{label}: {previous[key]} → {proposed[key]}"
+                for key, label in labels.items()
+                if previous[key] != proposed[key]
+            ]
+            if previous["custom_points"] != proposed["custom_points"]:
+                changes.append(self.tr("Custom curve points change", "تتغير نقاط المنحنى المخصص"))
+            old_camera = before["display_camera_sources"].get(identity)
+            new_camera = after["display_camera_sources"].get(identity)
+            if old_camera != new_camera:
+                main = self.tr("Main camera", "الكاميرا الرئيسية")
+                changes.append(
+                    self.tr("Camera", "الكاميرا")
+                    + f": {cameras.get(old_camera, main)} → {cameras.get(new_camera, main)}"
+                )
+            if changes:
+                lines.append(display["name"] + "\n  " + "\n  ".join(changes))
+        return "\n\n".join(lines) or self.tr("No display changes.", "لا تغييرات على الشاشات.")
 
     def match_import_devices(self, document):
         from .settings import validate

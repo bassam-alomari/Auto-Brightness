@@ -3,6 +3,7 @@ from unittest.mock import patch
 from room_brightness.extras import (
     export_preferences,
     import_preferences,
+    import_device_preferences,
     parse_release,
     SamplingBudget,
     valid_region,
@@ -34,6 +35,30 @@ class ExtrasTests(unittest.TestCase):
         self.assertEqual(result["deadband"], 3)
         with self.assertRaises(ValueError):
             import_preferences({"format": 2}, local)
+
+    def test_import_uses_explicit_device_mapping_and_preserves_unrelated_profiles(self):
+        baseline = validate({"display_profiles": {"other": {"high": 90}}})
+        document = export_preferences(
+            validate(
+                {
+                    "display_profiles": {"old-display": {"high": 65}},
+                    "display_camera_sources": {"old-display": "old-camera"},
+                }
+            ),
+            include_devices=True,
+        )
+        updated, matched, skipped = import_device_preferences(
+            document,
+            baseline,
+            {"new-display", "other"},
+            {"new-camera"},
+            display_map={"old-display": "new-display"},
+            camera_map={"old-camera": "new-camera"},
+        )
+        self.assertEqual((matched, skipped), (2, 0))
+        self.assertEqual(updated["display_profiles"]["new-display"]["high"], 65)
+        self.assertEqual(updated["display_profiles"]["other"]["high"], 90)
+        self.assertEqual(updated["display_camera_sources"]["new-display"], "new-camera")
 
     def test_regions_reject_inverted_tiny_and_nonfinite_coordinates(self):
         for region in ([0, 0, 1, 1], [0.2, 0.2, 0.8, 0.8]):
