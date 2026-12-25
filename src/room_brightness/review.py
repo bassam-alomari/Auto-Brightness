@@ -14,6 +14,15 @@ class ReviewEngine:
         self.aux_meter_pending = set()
         self.aux_meter_readings = {}
         self.aux_meter_cursor = 0
+        self.aux_meter_backoff = {}
+
+    def auxiliary_retry_delay(self, identity):
+        camera = self.preferences["display_camera_sources"].get(identity)
+        with self.aux_meter_lock:
+            state = self.aux_meter_backoff.get(camera)
+            if state and state[0] is self.controller:
+                return max(0, state[2] - time.monotonic())
+        return 0
 
     def auxiliary_reading_age(self, identity):
         camera = self.preferences["display_camera_sources"].get(identity)
@@ -57,8 +66,16 @@ class ReviewEngine:
                             controller,
                             measurement,
                         )
+                        self.aux_meter_backoff.pop(camera, None)
                     else:
                         self.aux_meter_readings.pop(camera, None)
+                        if not self.cancel.is_set() and self.controller is controller:
+                            previous = self.aux_meter_backoff.get(camera)
+                            faults = (
+                                previous[1] + 1 if previous and previous[0] is controller else 1
+                            )
+                            retry = time.monotonic() + min(60, 5 * 2 ** min(faults - 1, 4))
+                            self.aux_meter_backoff[camera] = (controller, faults, retry)
                     self.aux_meter_pending.discard(camera)
 
         def meter(identity):
@@ -72,8 +89,11 @@ class ReviewEngine:
             with self.aux_meter_lock:
                 cached = self.aux_meter_readings.get(camera)
                 age = now - cached[0] if cached and cached[1] is controller else float("inf")
+                backoff = self.aux_meter_backoff.get(camera)
+                waiting = backoff and backoff[0] is controller and now < backoff[2]
                 if (
                     age >= 5
+                    and not waiting
                     and camera not in self.aux_meter_pending
                     and len(self.aux_meter_pending) < 2
                 ):

@@ -385,7 +385,15 @@ class QuickPanel(ToolDialog):
                 else ""
             )
         if 0 <= index < len(self.displays):
-            age = self.engine.auxiliary_reading_age(self.displays[index]["id"])
+            identity = self.displays[index]["id"]
+            age = self.engine.auxiliary_reading_age(identity)
+            delay = self.engine.auxiliary_retry_delay(identity)
+            if delay > 0:
+                retry = self.window.tr(
+                    "Camera unavailable. Retrying in {seconds}s.",
+                    "الكاميرا غير متاحة. إعادة المحاولة بعد {seconds} ثانية.",
+                ).format(seconds=math.ceil(delay))
+                message = "\n".join(filter(None, (message, retry)))
             if age is not None:
                 reading = (
                     self.window.tr(
