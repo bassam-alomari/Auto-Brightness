@@ -485,6 +485,9 @@ class HelpDialog(ToolDialog):
                 ),
                 "manual_hold": ("Manual brightness has priority", "السطوع اليدوي له الأولوية"),
             }
+            text = self.window.tr(*labels.get(status.get("reason"), ("", "")))
+            if text:
+                name += "\n  " + text
             lines.append(
                 name
                 + ": "

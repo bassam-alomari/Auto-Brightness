@@ -230,13 +230,17 @@ class MultiDisplays:
                 )
 
     def restore(self, enabled, cancel=None, factory=DisplayControl):
+        from .recovery import error_category
+
         results = {}
+        failures = {}
         for identity, record in list(self.states.items()):
             if (
                 record["original"] is None
                 and self.status.get(identity, {}).get("state") == "brightness_verification_failed"
             ):
                 results[identity] = "restore_failed"
+                failures[identity] = "brightness_verification_failed"
                 continue
             if not enabled or record["original"] is None:
                 continue
@@ -249,9 +253,12 @@ class MultiDisplays:
                 else:
                     control.write(record["original"])
                     results[identity] = "restored"
-            except Exception:
+            except Exception as error:
                 results[identity] = "restore_failed"
+                failures[identity] = error_category("restore", error)
         self.states.clear()
         self.profile_cache.clear()
         self.status = {identity: dict(state=state) for identity, state in results.items()}
+        for identity, reason in failures.items():
+            self.status[identity]["reason"] = reason
         return results

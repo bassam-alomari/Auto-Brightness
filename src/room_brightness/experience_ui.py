@@ -386,6 +386,27 @@ class QuickPanel(ToolDialog):
             )
         if 0 <= index < len(self.displays):
             identity = self.displays[index]["id"]
+            status = self.engine.secondary_displays.status.get(identity, {})
+            remedy = {
+                "display_unavailable": (
+                    "Reconnect the display and check its DDC/CI setting.",
+                    "أعد توصيل الشاشة وتحقق من إعداد DDC/CI.",
+                ),
+                "permission_denied": (
+                    "Check access permissions before retrying.",
+                    "تحقق من صلاحيات الوصول قبل إعادة المحاولة.",
+                ),
+                "brightness_verification_failed": (
+                    "Brightness readback did not match. Check the monitor driver.",
+                    "لم تتطابق قراءة السطوع. تحقق من تعريف الشاشة.",
+                ),
+                "brightness_restore_failed": (
+                    "Restore brightness manually and recheck the display.",
+                    "أعد السطوع يدويًا وافحص الشاشة.",
+                ),
+            }.get(status.get("reason", status.get("state")))
+            if remedy:
+                message = "\n".join(filter(None, (message, self.window.tr(*remedy))))
             age = self.engine.auxiliary_reading_age(identity)
             delay = self.engine.auxiliary_retry_delay(identity)
             if delay > 0:
