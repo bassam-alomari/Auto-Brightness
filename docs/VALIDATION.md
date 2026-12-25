@@ -65,6 +65,27 @@ brightness after wake, isolate a disconnected secondary display, then close
 during a 5% trial and reopen to check the guarded recovery prompt. Record
 expected and actual outcomes, including failures.
 
+## Compatibility records
+
+Keep one record per combination of Windows build or Linux distribution, display
+model, connection, camera and Auto Brightness version. A port change or dock
+change is a separate combination. Use the following table for testing and for
+diagnostics shared with a maintainer.
+
+| Test | Record | Result |
+|---|---|---|
+| Tray upgrade | Old/new versions, saved comfort limits, installer result and post-upgrade launch | Pending manual guest test |
+| Sleep and wake | Display connection, brightness before sleep and after wake, manual adjustment preserved | Pending physical test |
+| Disconnect a secondary display | Display port, other displays that stayed active, reconnect outcome | Pending physical test |
+| Interrupt a dimming trial | Trial brightness, previous brightness, restart recovery choice and readback | Pending physical test |
+| DDC/CI on Linux | Connector type, support in monitor menu, access check and actual backlight readback | Pending physical test |
+
+Mark a row passed only after performing that scenario and observing its outcome.
+Avoid including serial numbers, usernames, or raw local device identifiers in
+public compatibility reports. CI and Sandbox results may be attached with the
+workflow or transcript, while physical observations should identify the
+hardware model and connection.
+
 ## Separate hardware acceptance
 
 Use real supported hardware and explicit camera/display controls to check camera identity, exposure metadata, manual priority, unplug/replug, CIM brightness, DDC/CI support, cancellation and restoration. Each screen needs its own driver/cable support; a VM does not establish physical display compatibility. Additional screens share a camera reading cycle but receive serial, cancellable writes, not physically simultaneous writes. Vendor DDC calls can delay cancellation while the driver is blocked. Additional-screen failures are isolated; failure of the main selected display or shared camera still pauses the common automatic session.
