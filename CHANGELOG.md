@@ -1,3 +1,11 @@
+# 0.11.16
+
+- Cancel auxiliary camera readings when the automatic session or camera source changes.
+- Explain screen brightness and restoration failures with per-display recovery hints.
+- Offer a dedicated undo for the latest settings import during the current session.
+- Fix Windows console output for performance comparisons and add JSON export.
+- Document per-device Windows upgrade and hardware compatibility checks.
+
 # 0.11.15
 
 - Keep camera handoff brightness gradual until convergence or a manual adjustment.
