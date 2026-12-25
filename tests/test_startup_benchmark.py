@@ -4,10 +4,21 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from room_brightness.startup_benchmark import camera_seconds_per_minute, measure
+from room_brightness.startup_benchmark import camera_seconds_per_minute, measure, print_comparison
 
 
 class StartupBenchmarkTests(unittest.TestCase):
+    def test_comparison_is_ascii_and_keeps_numeric_json_values(self):
+        from io import StringIO
+        from contextlib import redirect_stdout
+
+        output = StringIO()
+        with redirect_stdout(output):
+            result = print_comparison("Startup", 1, 1.25, "s")
+        self.assertEqual(output.getvalue().encode("ascii"), b"Startup: 1.00 -> 1.25 s (+0.25 s)\n")
+        self.assertEqual(result["delta"], 0.25)
+        self.assertIsNone(print_comparison("Startup", None, 1.25, "s", emit=False)["delta"])
+
     def test_camera_activity_rate_needs_valid_session_duration(self):
         self.assertEqual(
             camera_seconds_per_minute({"camera_seconds": 15, "uptime_seconds": 120}), 7.5
