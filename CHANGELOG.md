@@ -1,3 +1,11 @@
+# 0.11.15
+
+- Keep camera handoff brightness gradual until convergence or a manual adjustment.
+- Preview display changes before importing settings and include device assignments in undo.
+- Space out retries for failing auxiliary cameras and show the remaining wait.
+- Compare camera activity per minute and label repeatable performance scenarios.
+- Add an isolated Windows tray upgrade validation procedure and hardware acceptance notes.
+
 # 0.11.14
 
 - Limit brightness steps during the transition back to the primary camera.
