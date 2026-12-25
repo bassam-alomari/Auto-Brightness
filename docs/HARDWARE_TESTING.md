@@ -16,6 +16,14 @@ Export diagnostics from both builds and append
 include session performance metrics. Startup smoke timing includes app
 initialization and its built-in smoke-test delay.
 
+Use `--scenario stable-room-5m` to identify the comparison. After a fresh
+launch, start automatic control with the lamp on, switch it off 30 seconds
+later, switch it on after two minutes, then stop and export at minute five.
+Repeat in the opposite build order. Record camera active seconds per minute,
+first verified adjustment, camera and screen models, power mode and connection.
+The rate uses total application uptime. Keep pre-start and post-stop time
+similar in both runs. Camera active time is not a power measurement.
+
 ## Windows
 
 - [ ] Install, launch, select the correct named camera and press Start once.

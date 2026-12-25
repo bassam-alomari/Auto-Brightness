@@ -4,10 +4,19 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from room_brightness.startup_benchmark import measure
+from room_brightness.startup_benchmark import camera_seconds_per_minute, measure
 
 
 class StartupBenchmarkTests(unittest.TestCase):
+    def test_camera_activity_rate_needs_valid_session_duration(self):
+        self.assertEqual(
+            camera_seconds_per_minute({"camera_seconds": 15, "uptime_seconds": 120}), 7.5
+        )
+        self.assertIsNone(camera_seconds_per_minute({"camera_seconds": 15, "uptime_seconds": 0}))
+        self.assertIsNone(
+            camera_seconds_per_minute({"camera_seconds": float("nan"), "uptime_seconds": 60})
+        )
+
     def test_reports_median_of_successful_smoke_runs(self):
         with tempfile.TemporaryDirectory() as folder:
             executable = Path(folder) / "AutoBrightness.exe"

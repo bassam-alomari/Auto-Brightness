@@ -45,7 +45,22 @@ def print_comparison(label, baseline, candidate, unit):
         print(f"{label}: no comparable data")
 
 
-def compare_reports(paths):
+def camera_seconds_per_minute(session):
+    uptime = session.get("uptime_seconds")
+    active = session.get("camera_seconds")
+    if (
+        type(uptime) in (int, float)
+        and math.isfinite(uptime)
+        and uptime > 0
+        and type(active) in (int, float)
+        and math.isfinite(active)
+        and active >= 0
+    ):
+        return active * 60 / uptime
+    return None
+
+
+def compare_reports(paths, scenario=None):
     reports = []
     for path in paths:
         with path.open("rb") as stream:
@@ -62,6 +77,14 @@ def compare_reports(paths):
             )
         reports.append(session)
     before, after = reports
+    if scenario:
+        print(f"Scenario: {scenario}")
+    print_comparison(
+        "Camera active seconds per minute of session",
+        camera_seconds_per_minute(before),
+        camera_seconds_per_minute(after),
+        "s/min",
+    )
     print_comparison(
         "First verified automatic change",
         before.get("first_change_ms"),
@@ -84,6 +107,7 @@ def main():
         "--baseline", type=Path, help="Compare startup against an older executable."
     )
     parser.add_argument("--reports", nargs=2, type=Path, metavar=("BASELINE", "CANDIDATE"))
+    parser.add_argument("--scenario", help="Label the shared lighting and hardware scenario.")
     args = parser.parse_args()
     result = measure(args.executable, args.samples)
     values = ", ".join(f"{value:.2f}" for value in result["samples_seconds"])
@@ -96,7 +120,7 @@ def main():
         )
     if args.reports:
         try:
-            compare_reports(args.reports)
+            compare_reports(args.reports, args.scenario)
         except (OSError, ValueError) as error:
             parser.error(str(error))
 
