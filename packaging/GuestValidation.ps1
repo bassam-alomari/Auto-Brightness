@@ -1,3 +1,7 @@
+param(
+ [switch]$CheckTrayUpgrade,
+ [ValidatePattern('^\d+\.\d+\.\d+$')][string]$ExpectedVersion
+)
 $ErrorActionPreference='Stop'
 if($PSScriptRoot -ne 'C:\AutoBrightnessInput\packaging'){throw 'Run only in the prepared validation Sandbox'}
 $inputRoot='C:\AutoBrightnessInput'
@@ -5,6 +9,29 @@ $results='C:\AutoBrightnessResults'
 $log=Join-Path $results ('guest-'+(Get-Date -Format yyyyMMdd-HHmmss)+'.txt')
 Start-Transcript -LiteralPath $log
 try{
+ if($CheckTrayUpgrade){
+  if(!$ExpectedVersion){throw 'Pass -ExpectedVersion for the staged installer.'}
+  $installed=Join-Path $env:LOCALAPPDATA 'Programs\AutoBrightness\AutoBrightness.exe'
+  $settings=Join-Path $env:LOCALAPPDATA 'RoomBrightness\settings.json'
+  $setup=Join-Path $inputRoot "dist\AutoBrightness-$ExpectedVersion-Setup.exe"
+  if(!(Test-Path -LiteralPath $setup)){throw 'Expected installer is not staged.'}
+  $old=@(Get-Process -Name AutoBrightness -ErrorAction SilentlyContinue | Where-Object Path -eq $installed)
+  if($old.Count -ne 1){throw 'Leave exactly one installed Auto Brightness instance running in the tray.'}
+  if($old[0].MainWindowHandle -ne [IntPtr]::Zero){throw 'Close the application window to the tray first.'}
+  $before=Get-Content -Raw -LiteralPath $settings | ConvertFrom-Json
+  if($null -eq $before.low -or $null -eq $before.high){throw 'Save the test brightness limits before upgrading.'}
+  Write-Host 'Accept the Setup prompt, then exit Auto Brightness from the tray.'
+  $setupProcess=Start-Process -FilePath $setup -ArgumentList @('--wait-pid', $old[0].Id) -PassThru
+  if(!$setupProcess.WaitForExit(180000)){throw 'Installer did not exit within three minutes.'}
+  $old[0].Refresh()
+  if(!$old[0].HasExited){throw 'The old instance was not exited from the tray.'}
+  $actual=(& $installed --version | Out-String).Trim()
+  if($LASTEXITCODE -ne 0 -or $actual -ne $ExpectedVersion){throw "Unexpected installed version: $actual"}
+  $after=Get-Content -Raw -LiteralPath $settings | ConvertFrom-Json
+  if($after.low -ne $before.low -or $after.high -ne $before.high){throw 'Saved brightness limits changed.'}
+  Write-Output "TRAY UPGRADE PASSED: installed $actual; saved brightness limits preserved."
+  return
+ }
  $core=Join-Path $inputRoot 'build\validation\InstallCoreTests.exe'
  & $core $env:TEMP
  if($LASTEXITCODE -ne 0){throw 'Install core checks failed'}
@@ -16,7 +43,11 @@ try{
  @'
 AUTOMATED GUEST CHECKS COMPLETE. Remaining manual VM acceptance checks:
 1. If build\validation\PreviousSetup.exe exists, install it inside this Sandbox first.
-2. Run the current dist\AutoBrightness-*-Setup.exe. Confirm install and open the app.
+2. Before upgrading, open the previous app and choose Close to leave it running
+   in the tray. In guest PowerShell run:
+   C:\AutoBrightnessInput\packaging\GuestValidation.ps1 -CheckTrayUpgrade -ExpectedVersion 0.11.15
+   Accept Setup, then use Exit from the tray menu. The script checks that Setup
+   installed the expected version and preserved your chosen brightness limits.
 3. Verify current version, Start-menu/Desktop shortcuts and Windows uninstall registration.
 4. Change a harmless preference, Exit, reopen and verify persistence (do not start camera).
 5. Update an installed previous copy; verify preferences and previous-version backup.

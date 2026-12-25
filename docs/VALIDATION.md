@@ -45,7 +45,25 @@ No Windows feature is installed/enabled automatically. The configuration follows
 7. Cancel an installer confirmation and verify the existing app remains usable.
 8. Save observed results in the writable results folder. Do not mark a step passed without performing it.
 
-These manual GUI/registration checks remain distinct from the automated file-system transaction checks.
+For a tray upgrade from v0.11.13, stage that installer with
+`--previous-installer`, install it in the guest and save distinctive comfort
+limits. Close the window to the tray. From guest PowerShell run:
+
+```powershell
+C:\AutoBrightnessInput\packaging\GuestValidation.ps1 -CheckTrayUpgrade -ExpectedVersion 0.11.15
+```
+
+Accept Setup and then exit the old app from the tray. Finish the installer
+prompts. The transcript records whether the new installer waited for the old
+process and whether the installed version and saved comfort limits match.
+
+These GUI checks remain distinct from the automated file-system transaction checks.
+
+For suspend, display unplug, and interrupted dimming, record the old and new
+build, OS, display model/connection and camera model. Confirm the last manual
+brightness after wake, isolate a disconnected secondary display, then close
+during a 5% trial and reopen to check the guarded recovery prompt. Record
+expected and actual outcomes, including failures.
 
 ## Separate hardware acceptance
 
