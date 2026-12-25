@@ -414,8 +414,8 @@ class ExtrasMixin:
             review.setText(summary)
             review.setInformativeText(
                 self.tr(
-                    "To undo, open Session and updates and choose Undo last settings change.",
-                    "للتراجع، افتح الجلسة والتحديثات واختر التراجع عن آخر تغيير للإعدادات.",
+                    "To undo this import later in this session, choose Undo last import.",
+                    "للتراجع عن هذا الاستيراد لاحقًا خلال الجلسة، اختر التراجع عن آخر استيراد.",
                 )
             )
             review.setDetailedText(self.import_display_changes(settings))
@@ -425,10 +425,57 @@ class ExtrasMixin:
             review.setDefaultButton(QMessageBox.StandardButton.No)
             if review.exec() != QMessageBox.StandardButton.Yes:
                 return
+            from .extras import DEVICE_BACKUP_KEYS, PORTABLE_KEYS
+
+            saved = {
+                key: copy.deepcopy(self.engine.preferences[key])
+                for key in (*PORTABLE_KEYS, *DEVICE_BACKUP_KEYS)
+                if self.engine.preferences[key] != settings[key]
+            }
             self.engine.apply_preferences(settings)
+            if saved:
+                self.last_import_undo = saved
             self.build()
         except (OSError, ValueError, TypeError) as error:
             self.message_error(error)
+
+    def undo_last_import(self):
+        saved = getattr(self, "last_import_undo", None)
+        if not saved:
+            self.message_error(
+                ValueError(self.tr("No import to undo.", "لا يوجد استيراد للتراجع عنه."))
+            )
+            return
+        if (
+            self.engine.running
+            or self.engine.busy
+            or self.engine.resume_pending
+            or self.engine.pause_reasons
+        ):
+            self.message_error(ValueError("Stop automatic mode before changing settings."))
+            return
+        candidate = copy.deepcopy(self.engine.preferences)
+        candidate.update(copy.deepcopy(saved))
+        dialog = QMessageBox(self)
+        dialog.setWindowTitle(self.tr("Undo last import", "التراجع عن آخر استيراد"))
+        dialog.setText(
+            self.tr(
+                "Restore the previous values for imported settings?",
+                "استعادة القيم السابقة للإعدادات المستوردة؟",
+            )
+        )
+        dialog.setDetailedText(self.import_display_changes(candidate))
+        dialog.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
+        dialog.setDefaultButton(QMessageBox.StandardButton.No)
+        if dialog.exec() != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self.engine.apply_preferences(candidate)
+        except ValueError as error:
+            self.message_error(error)
+            return
+        self.last_import_undo = None
+        self.build()
 
     def import_display_changes(self, after):
         before = self.engine.preferences
@@ -648,6 +695,7 @@ class ExtrasMixin:
             ("Metering region", "منطقة قياس الضوء", self.region_dialog),
             ("Export settings", "تصدير الإعدادات", self.export_options),
             ("Import settings", "استيراد الإعدادات", self.import_options),
+            ("Undo last import", "التراجع عن آخر استيراد", self.undo_last_import),
             ("Reset settings", "استعادة الإعدادات", self.reset_options),
             ("Undo saved curve change", "التراجع عن تعديل المنحنى", self.undo_saved_curve),
         ]:
