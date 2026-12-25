@@ -40,6 +40,36 @@ class NativeEngineTests(unittest.TestCase):
             time.sleep(0.01)
         self.assertFalse(self.engine.busy)
 
+    def test_auxiliary_capture_from_discarded_session_stays_discarded(self):
+        engine = self.engine
+        engine.devices.append({"index": 1, "id": "aux", "name": "Auxiliary camera"})
+        engine.preferences["display_camera_sources"] = {"external": "aux"}
+        pending = []
+        old_event = engine.aux_meter_session
+
+        def queue_capture(target, args, daemon):
+            from types import SimpleNamespace
+
+            return SimpleNamespace(start=lambda: pending.append((target, args)))
+
+        def select_meter(*args, meter):
+            self.assertIsNone(meter("external"))
+
+        with (
+            patch.object(engine.secondary_displays, "process", side_effect=select_meter),
+            patch("room_brightness.review.Thread", side_effect=queue_capture),
+            patch("room_brightness.camera.sample", return_value={"level": 25}),
+        ):
+            engine.update_secondaries({"level": 18})
+            engine.invalidate_auxiliary_readings()
+            capture, args = pending[0]
+            capture(*args)
+
+        self.assertTrue(old_event.is_set())
+        self.assertFalse(engine.aux_meter_session.is_set())
+        self.assertNotIn("aux", engine.aux_meter_readings)
+        self.assertNotIn("aux", engine.aux_meter_pending)
+
     def test_verified_start_raises_safety_floor_then_follows_light_changes(self):
         from room_brightness import ui
 

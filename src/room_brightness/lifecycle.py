@@ -83,6 +83,8 @@ class Lifecycle:
                     self.preferences[key] = copy.deepcopy(profile.get(key, DEFAULTS[key]))
             self.last_meter = None
             self.history.clear()
+        if device["id"] != self.camera_id:
+            self.invalidate_auxiliary_readings()
         super().choose_device(device)
 
     def pause_until(self, when):

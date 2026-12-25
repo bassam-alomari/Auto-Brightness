@@ -270,6 +270,7 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
 
     def session_pause(self, reason, paused):
         if paused:
+            self.invalidate_auxiliary_readings()
             self.pause_reasons.add(reason)
             self.resume_pending = self.resume_pending or self.running
             self.running = False
@@ -359,6 +360,7 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
         self.session_pause("timed", False)
 
     def stop(self):
+        self.invalidate_auxiliary_readings()
         if self.trial_original is not None and not self.trial_ending:
             self.end_trial(False)
             return
@@ -706,6 +708,7 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
                 device = result[0]
                 self.devices = [d for d in self.devices if d["id"] != primary_id] + [device]
                 self.choose_device(device)
+                self.invalidate_auxiliary_readings()
                 self.meter_camera_override = None
                 self.primary_probe_level = None
                 self.controller.stability = None
@@ -741,6 +744,7 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
             )
             if use_fallback or len(primary) == 1:
                 self.devices = devices
+                self.invalidate_auxiliary_readings()
                 self.meter_camera_override = fallback[0] if use_fallback else None
                 if use_fallback:
                     self.primary_probe_level = None

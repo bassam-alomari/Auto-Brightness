@@ -1,7 +1,7 @@
 """Explicit multi-display coordination and non-persistent, review-only learning evidence."""
 
 import time
-from threading import Lock, Thread
+from threading import Event, Lock, Thread
 from .quality import MultiDisplays, PreferenceEvidence
 from .experience import effective_curve
 
@@ -15,6 +15,14 @@ class ReviewEngine:
         self.aux_meter_readings = {}
         self.aux_meter_cursor = 0
         self.aux_meter_backoff = {}
+        self.aux_meter_session = Event()
+
+    def invalidate_auxiliary_readings(self):
+        with self.aux_meter_lock:
+            self.aux_meter_session.set()
+            self.aux_meter_session = Event()
+            self.aux_meter_readings.clear()
+            self.aux_meter_backoff.clear()
 
     def auxiliary_retry_delay(self, identity):
         camera = self.preferences["display_camera_sources"].get(identity)
@@ -48,37 +56,41 @@ class ReviewEngine:
         sources = self.preferences.get("display_camera_sources", {})
         active = getattr(self, "meter_camera_override", None) or self.selected_device()
         controller = self.controller
+        session = self.aux_meter_session
 
         def capture(camera, index):
             measurement = None
             try:
                 cadence = self.preferences.get("camera_cadences", {}).get(camera)
                 measurement = sample(
-                    index, self.cancel, timeout=6, expected_identity=camera, cadence=cadence
+                    index, session, timeout=6, expected_identity=camera, cadence=cadence
                 )
             except (RuntimeError, OSError, ValueError):
                 pass
             finally:
                 with self.aux_meter_lock:
-                    if measurement is not None and not self.cancel.is_set():
-                        self.aux_meter_readings[camera] = (
-                            time.monotonic(),
-                            controller,
-                            measurement,
-                        )
-                        self.aux_meter_backoff.pop(camera, None)
-                    else:
-                        self.aux_meter_readings.pop(camera, None)
-                        if not self.cancel.is_set() and self.controller is controller:
-                            previous = self.aux_meter_backoff.get(camera)
-                            faults = (
-                                previous[1] + 1 if previous and previous[0] is controller else 1
-                            )
-                            retry = time.monotonic() + min(60, 5 * 2 ** min(faults - 1, 4))
-                            self.aux_meter_backoff[camera] = (controller, faults, retry)
                     self.aux_meter_pending.discard(camera)
+                    if session is self.aux_meter_session and not session.is_set():
+                        if measurement is not None and not self.cancel.is_set():
+                            self.aux_meter_readings[camera] = (
+                                time.monotonic(),
+                                controller,
+                                measurement,
+                            )
+                            self.aux_meter_backoff.pop(camera, None)
+                        else:
+                            self.aux_meter_readings.pop(camera, None)
+                            if not self.cancel.is_set() and self.controller is controller:
+                                previous = self.aux_meter_backoff.get(camera)
+                                faults = (
+                                    previous[1] + 1 if previous and previous[0] is controller else 1
+                                )
+                                retry = time.monotonic() + min(60, 5 * 2 ** min(faults - 1, 4))
+                                self.aux_meter_backoff[camera] = (controller, faults, retry)
 
         def meter(identity):
+            if session.is_set():
+                return None
             camera = sources.get(identity)
             if camera is None or (active and camera == active["id"]):
                 return reading
