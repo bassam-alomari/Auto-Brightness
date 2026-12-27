@@ -13,7 +13,7 @@ class Installer {
    if(args[i]=="--restart")restart=true;
   }
   string root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","AutoBrightness");
-  if(MessageBox.Show("Install Auto Brightness 0.11.7 for your Windows account?\n\nPersonal settings and curves are preserved.\n\n"+root,"Auto Brightness Setup",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK)return;
+  if(MessageBox.Show("Install Auto Brightness for your Windows account?\n\nPersonal settings and curves are preserved.\n\n"+root,"Auto Brightness Setup",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK)return;
   string staging=Path.Combine(Path.GetTempPath(),"AutoBrightness-"+Guid.NewGuid().ToString("N"));
   try {
    Environment.CurrentDirectory=Path.GetTempPath();
@@ -24,7 +24,15 @@ class Installer {
    string unpack=Path.Combine(staging,"app");
    ZipFile.ExtractToDirectory(zip,unpack);
    if(!File.Exists(Path.Combine(unpack,"AutoBrightness.exe")))throw new Exception("Incomplete installer payload.");
+   bool hadPrevious=File.Exists(Path.Combine(root,"AutoBrightness.exe"));
    AutoBrightness.InstallCore.Install(unpack,root,()=>{
+   try {
+    CheckStartup(root);
+   } catch(Exception error) {
+    throw new Exception("The new version failed its startup check. "+
+      (hadPrevious ? "Setup will restore the previous installation. " : "Setup will remove the incomplete installation. ")+
+      error.Message,error);
+   }
    ProcessStartInfo setup=new ProcessStartInfo("powershell.exe","-NoProfile -ExecutionPolicy Bypass -File \""+Path.Combine(root,"RegisterInstall.ps1")+"\" -InstallRoot \""+root+"\"");
    setup.UseShellExecute=false;setup.CreateNoWindow=true;
    using(Process process=Process.Start(setup)){if(!process.WaitForExit(30000)){process.Kill();process.WaitForExit();throw new Exception("Shortcut registration timed out.");}if(process.ExitCode!=0)throw new Exception("Shortcut registration failed.");}
@@ -36,5 +44,20 @@ class Installer {
   } catch(Exception e){
    MessageBox.Show("Installation could not finish. Close all Auto Brightness windows and try again.\n\n"+e.Message,"Auto Brightness Setup",MessageBoxButtons.OK,MessageBoxIcon.Error);
   } finally {try{if(Directory.Exists(staging))Directory.Delete(staging,true);}catch{}}
+ }
+
+ static void CheckStartup(string root) {
+  ProcessStartInfo start=new ProcessStartInfo(Path.Combine(root,"AutoBrightness.exe"),"--self-test");
+  start.WorkingDirectory=root;
+  start.UseShellExecute=false;
+  start.CreateNoWindow=true;
+  using(Process process=Process.Start(start)) {
+   if(!process.WaitForExit(30000)) {
+    process.Kill();
+    process.WaitForExit();
+    throw new Exception("Startup check timed out.");
+   }
+   if(process.ExitCode!=0)throw new Exception("Startup check returned exit code "+process.ExitCode+".");
+  }
  }
 }
