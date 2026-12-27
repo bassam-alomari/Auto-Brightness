@@ -570,8 +570,14 @@ class QtInterfaceTests(unittest.TestCase):
         wizard.pages.setCurrentIndex(2)
         wizard.sync()
         self.assertFalse(wizard.finish.isEnabled())
-        self.engine.verified = True
-        wizard.sync()
+        with (
+            patch("room_brightness.camera.sample", return_value={"level": 19, "confidence": 1}),
+            patch("room_brightness.brightness.brightness", return_value=47) as brightness,
+            patch.object(self.engine, "work", side_effect=lambda fn, done, op: done(fn())),
+        ):
+            wizard.preview_brightness()
+        brightness.assert_called_once_with(display=self.engine.preferences["display_target"])
+        self.assertIn("47%", wizard.status.text())
         self.assertTrue(wizard.finish.isEnabled())
         wizard.low.setValue(0)
         wizard.high.setValue(100)

@@ -208,9 +208,10 @@ class SetupWizard(QDialog):
             )
             box.addWidget(window.label(window.tr(en, ar)))
             box.addWidget(spin)
-        button = QPushButton(window.tr("Test display control", "اختبار التحكم بالشاشة"))
-        button.clicked.connect(lambda: window.engine.verify(False))
-        box.addWidget(button)
+        self.preview_result = None
+        self.preview = QPushButton(window.tr("Preview brightness", "معاينة السطوع"))
+        self.preview.clicked.connect(self.preview_brightness)
+        box.addWidget(self.preview)
         self.status = window.label("")
         box.addWidget(self.status)
         self.pages.addWidget(limits)
@@ -252,6 +253,93 @@ class SetupWizard(QDialog):
         self.pages.setCurrentIndex(min(2, self.pages.currentIndex() + 1))
         self.sync()
 
+    def preview_key(self):
+        engine = self.window.engine
+        device = engine.selected_device()
+        if device:
+            return (engine.preferences["display_target"], device["id"])
+        return None
+
+    def preview_brightness(self):
+        from .brightness import brightness
+        from .camera import sample
+
+        engine = self.window.engine
+        key = self.preview_key()
+        if key is None or engine.busy or engine.running:
+            return
+        self.preview_result = None
+        device = engine.selected_device()
+        region = list(engine.preferences["meter_region"])
+        engine.cancel.clear()
+
+        def measure():
+            reading = sample(
+                device["index"], engine.cancel, timeout=6, region=region, expected_identity=key[1]
+            )
+            if reading is None or engine.cancel.is_set():
+                return None
+            return (key, reading, brightness(display=key[0]))
+
+        def done(result):
+            if not engine.cancel.is_set():
+                self.preview_result = result
+            self.sync()
+
+        engine.work(measure, done, "preview")
+        self.sync()
+
+    def preview_message(self):
+        from .adaptive import image_target
+        from .comfort import target
+        from .experience import effective_curve
+
+        engine = self.window.engine
+        tr = self.window.tr
+        if engine.busy or not self.preview_result or self.preview_result[0] != self.preview_key():
+            return (
+                engine.status.get()
+                if engine.busy
+                else tr(
+                    "Preview how the room light would affect your display.",
+                    "عاين كيف تؤثر إضاءة الغرفة على سطوع الشاشة.",
+                )
+            )
+        _, reading, current = self.preview_result
+        if reading["confidence"] < 0.35:
+            return tr(
+                "Current: {current}%. Try again for a more reliable camera reading.",
+                "السطوع الحالي: {current}%. أعد المحاولة للحصول على قراءة أوثق.",
+            ).format(current=current)
+        low, high = self.low.value(), self.high.value()
+        if low >= high:
+            return tr("Set the minimum below the maximum.", "اجعل الحد الأدنى أقل من الحد الأعلى.")
+        engine.refresh_power()
+        if engine.preferences["power_profiles"]:
+            low, high = engine.preferences[engine.power_mode + "_limits"]
+        curve = effective_curve(engine.preferences, engine.power_mode)
+        level = reading["level"]
+        proposed = (
+            target(level, low, high, curve["points"])
+            if curve["curve"] == "custom"
+            else image_target(level, low, high, curve["curve"])
+        )
+        return tr(
+            "Current: {current}% · Suggested: {proposed}% from camera light {level}/255 and the active curve.",
+            "الحالي: {current}% · المقترح: {proposed}% حسب قراءة الكاميرا {level}/255 والمنحنى المستخدم.",
+        ).format(current=current, proposed=proposed, level=round(level, 1))
+
+    def can_finish(self):
+        engine = self.window.engine
+        return (
+            self.pages.currentIndex() == 2
+            and self.preview_result is not None
+            and self.preview_result[0] == self.preview_key()
+            and self.preview_result[1]["confidence"] >= 0.35
+            and not engine.busy
+            and self.low.value() < self.high.value()
+        )
+
     def sync(self):
         e = self.window.engine
         labels = [device["name"] for device in e.devices]
@@ -286,20 +374,15 @@ class SetupWizard(QDialog):
             self.display_combo.blockSignals(False)
         self.display_combo.setEnabled(not e.busy)
         self.camera_combo.setEnabled(not e.busy)
-        self.status.setText(e.status.get())
-        self.finish.setEnabled(
-            self.pages.currentIndex() == 2
-            and e.verified
-            and not e.busy
-            and self.low.value() < self.high.value()
-            and bool(e.selected_device())
-        )
+        self.status.setText(self.preview_message())
+        self.preview.setEnabled(not e.busy and not e.running and self.preview_key() is not None)
+        self.finish.setEnabled(self.can_finish())
         self.next.setEnabled(self.pages.currentIndex() < 2)
         self.back.setEnabled(self.pages.currentIndex() > 0)
 
     def complete(self):
         e = self.window.engine
-        if not e.verified or e.busy or self.low.value() >= self.high.value():
+        if not self.can_finish():
             return
         settings = copy.deepcopy(e.preferences)
         settings.update(low=self.low.value(), high=self.high.value(), onboarding_done=True)
