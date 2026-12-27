@@ -5,9 +5,22 @@ Choose the Windows installer or portable ZIP from the release assets.
 
 ### Experimental Linux preview
 
-Install from source with `python -m pip install .` in a virtual environment, or
-download the wheel from the Linux preview workflow artifacts. List the available
-device paths and basic read/write permissions with `room-brightness-linux --list`.
+Download the `room_brightness-*-py3-none-any.whl` asset from the
+[GitHub Releases page](https://github.com/bassam-alomari/Auto-Brightness/releases).
+On Debian and Ubuntu, install the Python virtual environment and Qt libraries,
+then install the downloaded wheel as your regular user.
+
+```sh
+sudo apt install python3-venv libegl1 libgl1 libglib2.0-0
+python3 -m venv ~/.local/share/auto-brightness/venv
+. ~/.local/share/auto-brightness/venv/bin/activate
+python -m pip install "./room_brightness-REPLACE_ME-py3-none-any.whl"
+room-brightness-linux --list
+```
+
+Replace `REPLACE_ME` with the version in the downloaded filename. Run these
+commands from the directory containing the wheel.
+The list reports device paths and basic read/write permissions.
 This is a non-invasive permission check; it does not open the camera or change
 screen brightness, and it cannot confirm driver compatibility by itself.
 
@@ -38,7 +51,11 @@ For physical acceptance, check a laptop backlight and a DDC/CI monitor separatel
 Start with the read-only compatibility check, then run monitoring, enable writes,
 change brightness manually, and stop. Repeat with camera unplug and suspend/resume.
 Record the camera and display types, stop latency, and whether restoration succeeded.
-Ubuntu CI checks the package and desktop window without using physical devices.
+CI installs and checks the wheel and desktop window in Ubuntu and Debian containers.
+If `--list` reports a permission issue, check whether the camera works in your
+desktop session and consult your distribution’s device-access instructions for
+the reported backlight or DDC/CI device. Run the desktop app as your regular user.
+You can use monitor-only mode while display write access is unavailable.
 The standard installer, tray, and login integration are for Windows.
 
 A local Windows app that adjusts selected internal and supported DDC/CI external-display brightness from the average of two camera readings. Images stay in memory: no saved photos, recording or uploads. Image brightness is a heuristic, not calibrated room illuminance or a trained AI model.
