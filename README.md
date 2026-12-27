@@ -11,7 +11,9 @@ On Debian and Ubuntu, install the Python virtual environment and Qt libraries,
 then install the downloaded wheel as your regular user.
 
 ```sh
-sudo apt install python3-venv libegl1 libgl1 libglib2.0-0
+sudo apt install python3-venv libegl1 libgl1 libglib2.0-0 \
+  libdbus-1-3 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 \
+  libxcb-icccm4 libxcb-keysyms1 libxcb-xinerama0 libxcb-xinput0
 python3 -m venv ~/.local/share/auto-brightness/venv
 . ~/.local/share/auto-brightness/venv/bin/activate
 python -m pip install "./room_brightness-REPLACE_ME-py3-none-any.whl"
