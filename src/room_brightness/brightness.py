@@ -17,6 +17,10 @@ def brightness(value: int | None = None, display=None) -> int:
     identity = monitors.selected_target if display is None else display
     if identity != "internal":
         return monitors.brightness(value, **({"target": display} if display is not None else {}))
+    if os.environ.get("AUTO_BRIGHTNESS_REUSE_CIM") == "1":
+        from .cim_worker import worker
+
+        return worker.request(value)
     args = [
         "powershell.exe",
         "-NoProfile",

@@ -86,6 +86,11 @@ Light, Dark, Liquid Glass, Midnight blue, Forest, Violet, Warm sand, Soft rose a
 
 ### Windows performance measurements
 
+Set `AUTO_BRIGHTNESS_REUSE_CIM=1` in PowerShell before launching to try the
+experimental persistent worker for the internal display. The worker has a
+20-second timeout and is restarted on the next request after it fails. A
+timed-out write is never automatically submitted again.
+
 The Performance window shows the recent median camera request, delay between
 paired readings, display read, decision, and brightness transition. It also
 shows the elapsed time from Start to the first verified automatic brightness
