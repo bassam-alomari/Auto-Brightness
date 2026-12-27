@@ -44,6 +44,8 @@ class NativeEngineTests(unittest.TestCase):
         engine = self.engine
         engine.devices.append({"index": 1, "id": "aux", "name": "Auxiliary camera"})
         engine.preferences["display_camera_sources"] = {"external": "aux"}
+        engine.preferences["multi_display_enabled"] = True
+        engine.preferences["multi_display_targets"] = ["external"]
         pending = []
         old_event = engine.aux_meter_session
 
@@ -61,6 +63,8 @@ class NativeEngineTests(unittest.TestCase):
             patch("room_brightness.camera.sample", return_value={"level": 25}),
         ):
             engine.update_secondaries({"level": 18})
+            control, args = pending.pop(0)
+            control(*args)
             engine.invalidate_auxiliary_readings()
             capture, args = pending[0]
             capture(*args)

@@ -164,6 +164,8 @@ class MultiDisplays:
             control = factory(identity)
             try:
                 current = control.read()
+                if cancel.is_set():
+                    continue
                 record["failures"] = 0
                 if record["controller"] is None:
                     record["original"] = control.verify()

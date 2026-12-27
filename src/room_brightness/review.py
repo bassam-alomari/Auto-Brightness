@@ -16,6 +16,8 @@ class ReviewEngine:
         self.aux_meter_cursor = 0
         self.aux_meter_backoff = {}
         self.aux_meter_session = Event()
+        self.secondary_work_lock = Lock()
+        self.secondary_jobs = set()
 
     def invalidate_auxiliary_readings(self):
         with self.aux_meter_lock:
@@ -123,13 +125,35 @@ class ReviewEngine:
                 **preferences,
                 "multi_display_targets": targets[offset:] + targets[:offset],
             }
-        self.secondary_displays.process(
-            reading,
-            preferences,
-            self.power_mode,
-            self.cancel,
-            meter=meter if sources else None,
-        )
+        power = self.power_mode
+        if not preferences["multi_display_enabled"]:
+            return
+
+        def control(identity):
+            try:
+                self.secondary_displays.process(
+                    reading,
+                    {**preferences, "multi_display_targets": [identity]},
+                    power,
+                    session,
+                    meter=meter if sources else None,
+                )
+            finally:
+                with self.secondary_work_lock:
+                    self.secondary_jobs.discard(identity)
+
+        for identity in preferences["multi_display_targets"]:
+            if identity == preferences["display_target"] or session.is_set():
+                continue
+            with self.secondary_work_lock:
+                if identity in self.secondary_jobs:
+                    continue
+                self.secondary_jobs.add(identity)
+            Thread(target=control, args=(identity,), daemon=True).start()
+
+    def secondary_operations_pending(self):
+        with self.secondary_work_lock:
+            return bool(self.secondary_jobs)
 
     def handle_error(self, operation, error):
         super().handle_error(operation, error)
@@ -160,11 +184,17 @@ class ReviewEngine:
                 )
             done(results)
 
+        if self.secondary_operations_pending():
+            self.root.after(200, lambda: self.restore_secondary_displays(done))
+            return
         enabled = self.restore.get()
         self.work(lambda: self.secondary_displays.restore(enabled), completed, "restore_multi")
 
     def finish_stop(self):
         if self.busy:
+            return
+        if self.secondary_operations_pending():
+            self.root.after(200, self.finish_stop)
             return
         if hasattr(self, "secondary_displays") and self.secondary_displays.states:
 

@@ -559,6 +559,9 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
             return
         if not any(display["id"] == identity for display in self.displays):
             return
+        with self.secondary_work_lock:
+            if identity in self.secondary_jobs:
+                return
         if minutes not in (3, 15, None):
             raise ValueError("Invalid brightness hold duration.")
         control = DisplayControl(identity)
