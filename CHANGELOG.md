@@ -1,3 +1,11 @@
+# 0.11.17
+
+- Add an opt-in persistent PowerShell worker for faster Windows internal display reads.
+- Run secondary display requests independently and cancel pending writes when their session ends.
+- Preview the current and suggested brightness during first setup without writing to the display.
+- Verify startup from the installed Windows executable before committing an upgrade.
+- Validate the Linux wheel on Ubuntu and Debian and document installation and device access.
+
 # 0.11.16
 
 - Cancel auxiliary camera readings when the automatic session or camera source changes.
