@@ -60,9 +60,9 @@ class QualityTests(unittest.TestCase):
         from room_brightness.brightness import brightness, smooth_to
 
         old = monitors.selected_target
-        with patch("room_brightness.monitors.brightness", return_value=50) as control:
+        with patch("room_brightness.ddc_worker.request", return_value=50) as control:
             self.assertEqual(brightness(display="external-test"), 50)
-            control.assert_called_once_with(None, target="external-test")
+            control.assert_called_once_with("external-test", operation="brightness", value=None)
             self.assertEqual(monitors.selected_target, old)
             with self.assertRaises(ValueError):
                 brightness(True, display="external-test")
