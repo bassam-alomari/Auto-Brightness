@@ -27,6 +27,12 @@ class InstallCoreTests {
    Refused(()=>InstallCore.Install(two,unknown),"unrecognized-root-refused");Check(File.ReadAllText(Path.Combine(unknown,"user.txt"))=="keep","unrecognized-data-preserved");
    try{InstallCore.Install(three,root,()=>{throw new IOException("registration failed");});throw new Exception("Expected registration failure");}
    catch(IOException){if(Version(root)!="one"||Version(InstallCore.Previous(root))!="two")throw new Exception("Upgrade lost the rollback version");}
+   bool startupChecked=false;
+   Refused(()=>InstallCore.Install(three,root,()=>{
+    startupChecked=Version(root)=="three";
+    throw new IOException("installed startup failed");
+   }),"startup-failure-refused");
+   Check(startupChecked&&Version(root)=="one"&&Version(InstallCore.Previous(root))=="two","startup-failure-restores-current-and-backup");
    bool previous=InstallCore.Install(three,root);Check(Version(root)=="three","second-upgrade");
    InstallCore.UndoFailedInstall(root,previous);Check(Version(root)=="one","registration-failure-reverts-files");
    Refused(()=>InstallCore.Rollback(root),"missing-previous-refused");Check(Version(root)=="one","refused-rollback-keeps-current");

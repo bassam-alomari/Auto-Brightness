@@ -18,10 +18,12 @@ try{
   $old=@(Get-Process -Name AutoBrightness -ErrorAction SilentlyContinue | Where-Object Path -eq $installed)
   if($old.Count -ne 1){throw 'Leave exactly one installed Auto Brightness instance running in the tray.'}
   if($old[0].MainWindowHandle -ne [IntPtr]::Zero){throw 'Close the application window to the tray first.'}
+  $previousVersion=(& $installed --version | Out-String).Trim()
+  if($LASTEXITCODE -ne 0 -or $previousVersion -notmatch '^\d+\.\d+\.\d+$' -or $previousVersion -eq $ExpectedVersion){throw 'Install a distinct previous version first.'}
   $before=Get-Content -Raw -LiteralPath $settings | ConvertFrom-Json
   if($null -eq $before.low -or $null -eq $before.high){throw 'Save the test brightness limits before upgrading.'}
   Write-Host 'Accept the Setup prompt, then exit Auto Brightness from the tray.'
-  $setupProcess=Start-Process -FilePath $setup -ArgumentList @('--wait-pid', $old[0].Id) -PassThru
+  $setupProcess=Start-Process -FilePath $setup -ArgumentList @('--wait-pid', $old[0].Id, '--restart') -PassThru
   if(!$setupProcess.WaitForExit(180000)){throw 'Installer did not exit within three minutes.'}
   $old[0].Refresh()
   if(!$old[0].HasExited){throw 'The old instance was not exited from the tray.'}
@@ -29,7 +31,16 @@ try{
   if($LASTEXITCODE -ne 0 -or $actual -ne $ExpectedVersion){throw "Unexpected installed version: $actual"}
   $after=Get-Content -Raw -LiteralPath $settings | ConvertFrom-Json
   if($after.low -ne $before.low -or $after.high -ne $before.high){throw 'Saved brightness limits changed.'}
-  Write-Output "TRAY UPGRADE PASSED: installed $actual; saved brightness limits preserved."
+  $restarted=$null
+  for($attempt=0;$attempt -lt 20 -and !$restarted;$attempt++){
+   Start-Sleep -Seconds 1
+   $restarted=Get-Process -Name AutoBrightness -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $installed -and $_.MainWindowHandle -ne [IntPtr]::Zero } | Select-Object -First 1
+  }
+  if(!$restarted){throw 'Setup did not restart the installed desktop app.'}
+  $backup=Join-Path ((Split-Path $installed -Parent)+'-previous') 'AutoBrightness.exe'
+  $backupVersion=(& $backup --version | Out-String).Trim()
+  if($LASTEXITCODE -ne 0 -or $backupVersion -ne $previousVersion){throw 'Installed backup does not match the previous version.'}
+  Write-Output "TRAY UPGRADE PASSED: restarted $actual; backup $backupVersion and saved brightness limits preserved."
   return
  }
  $core=Join-Path $inputRoot 'build\validation\InstallCoreTests.exe'
