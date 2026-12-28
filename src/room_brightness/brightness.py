@@ -3,8 +3,12 @@
 import os
 import subprocess
 from collections.abc import Callable
+from time import monotonic
 
 from .paths import RESOURCE_DIR
+
+
+cim_retry_at = 0.0
 
 
 def brightness(value: int | None = None, display=None) -> int:
@@ -19,10 +23,16 @@ def brightness(value: int | None = None, display=None) -> int:
         from .ddc_worker import request
 
         return request(identity, operation="brightness", value=value)
-    if os.environ.get("AUTO_BRIGHTNESS_REUSE_CIM") == "1":
+    global cim_retry_at
+    if os.environ.get("AUTO_BRIGHTNESS_REUSE_CIM") != "0" and monotonic() >= cim_retry_at:
         from .cim_worker import worker
 
-        return worker.request(value)
+        try:
+            return worker.request(value, timeout=4)
+        except (OSError, RuntimeError, subprocess.TimeoutExpired):
+            cim_retry_at = monotonic() + 60
+            if value is not None:
+                raise
     args = [
         "powershell.exe",
         "-NoProfile",
