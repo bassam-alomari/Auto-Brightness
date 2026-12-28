@@ -228,6 +228,9 @@ class SetupWizard(QDialog):
         self.finish = QPushButton(window.tr("Finish", "إنهاء"))
         self.finish.clicked.connect(self.complete)
         row.addWidget(self.finish)
+        self.skip = QPushButton(window.tr("Finish without preview", "إنهاء بدون معاينة"))
+        self.skip.clicked.connect(lambda: self.complete(skip_preview=True))
+        row.addWidget(self.skip)
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.sync)
         self.timer.start(300)
@@ -248,8 +251,6 @@ class SetupWizard(QDialog):
             e.choose_device(e.devices[index])
 
     def advance(self):
-        if self.pages.currentIndex() == 1 and not self.window.engine.selected_device():
-            return
         self.pages.setCurrentIndex(min(2, self.pages.currentIndex() + 1))
         self.sync()
 
@@ -377,12 +378,19 @@ class SetupWizard(QDialog):
         self.status.setText(self.preview_message())
         self.preview.setEnabled(not e.busy and not e.running and self.preview_key() is not None)
         self.finish.setEnabled(self.can_finish())
+        self.skip.setVisible(self.pages.currentIndex() == 2 and not self.can_finish())
+        self.skip.setEnabled(not e.busy and not e.running and self.low.value() < self.high.value())
         self.next.setEnabled(self.pages.currentIndex() < 2)
         self.back.setEnabled(self.pages.currentIndex() > 0)
 
-    def complete(self):
+    def complete(self, *, skip_preview=False):
         e = self.window.engine
-        if not self.can_finish():
+        if skip_preview:
+            if self.pages.currentIndex() != 2 or e.busy or e.running:
+                return
+            if self.low.value() >= self.high.value():
+                return
+        elif not self.can_finish():
             return
         settings = copy.deepcopy(e.preferences)
         settings.update(low=self.low.value(), high=self.high.value(), onboarding_done=True)
