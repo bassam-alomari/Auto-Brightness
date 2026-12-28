@@ -14,6 +14,7 @@ def main():
     )
     parser.add_argument("--version", action="version", version=__version__)
     parser.add_argument("--camera-worker", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--ddc-request", help=argparse.SUPPRESS)
     parser.add_argument("--sample", type=int, help=argparse.SUPPRESS)
     parser.add_argument("--meter", type=int, help=argparse.SUPPRESS)
     parser.add_argument(
@@ -66,6 +67,11 @@ def main():
             pass
         except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as exc:
             parser.error(str(exc))
+        return
+    if args.ddc_request:
+        from .ddc_worker import serve
+
+        serve(args.ddc_request)
         return
     if args.camera_worker:
         from .camera_worker import serve
