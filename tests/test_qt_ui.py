@@ -563,6 +563,19 @@ class QtInterfaceTests(unittest.TestCase):
             sample.assert_not_called()
         self.assertFalse(self.engine.busy)
 
+    def test_setup_can_finish_without_a_camera_or_brightness_write(self):
+        from room_brightness.extras_ui import SetupWizard
+
+        self.engine.devices.clear()
+        wizard = SetupWizard(self.window)
+        wizard.pages.setCurrentIndex(1)
+        wizard.advance()
+        with patch("room_brightness.brightness.brightness") as brightness:
+            wizard.skip.click()
+        brightness.assert_not_called()
+        self.assertTrue(self.engine.preferences["onboarding_done"])
+        self.assertFalse(self.engine.running)
+
     def test_setup_wizard_cannot_finish_until_display_test_passes(self):
         from room_brightness.extras_ui import SetupWizard
 
