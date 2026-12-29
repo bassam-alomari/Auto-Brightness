@@ -56,14 +56,16 @@ def request(identity, *, cancel=None, progress=None, timeout=4, **payload):
     replies = Queue()
     reader = Thread(target=read_replies, args=(process.stdout, replies), daemon=True)
     reader.start()
-    deadline = monotonic() + timeout
+    started = monotonic()
+    deadline = started + timeout
+    hard_deadline = deadline + (payload["duration"] + 12 if payload["operation"] == "smooth" else 0)
     try:
         while True:
             if cancel is not None and cancel.is_set():
                 raise RuntimeError(
                     "External display transition stopped. Brightness needs readback."
                 )
-            remaining = deadline - monotonic()
+            remaining = min(deadline, hard_deadline) - monotonic()
             if remaining <= 0:
                 raise RuntimeError("External display did not respond before the DDC/CI timeout.")
             try:

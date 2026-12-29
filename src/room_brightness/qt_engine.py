@@ -278,6 +278,8 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
     def session_pause(self, reason, paused):
         if paused:
             self.invalidate_auxiliary_readings()
+            if reason == "sleep":
+                self.pair_first = None
             self.pause_reasons.add(reason)
             self.resume_pending = self.resume_pending or self.running
             self.running = False
