@@ -1,3 +1,13 @@
+# 0.11.18
+
+- Bound Windows DDC/CI requests so a stalled monitor does not block a healthy one.
+- Reuse PowerShell for internal display control with a standalone fallback.
+- Allow completion of first setup without a camera preview.
+- Expand Windows upgrade validation to cover restart and startup-failure rollback.
+- Verify the packaged Linux desktop under X11 and Wayland on Ubuntu and Debian.
+- Add a stalled-driver regression check for display response time.
+
+
 # 0.11.17
 
 - Add an opt-in persistent PowerShell worker for faster Windows internal display reads.
