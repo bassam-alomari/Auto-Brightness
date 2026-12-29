@@ -1450,14 +1450,25 @@ class Window(
 
             decision = e.decision_values()
             reason = DECISION_REASONS.get(decision_reason(e.last_meter))
+            status = self.tr(*reason) if reason else ""
+            if e.running or e.pause_reasons:
+                current_reason = self.brightness_reason()
+                if current_reason != status:
+                    status = "\n".join(part for part in (status, current_reason) if part)
+            if e.last_reliable_level is not None:
+                reliable = self.tr(
+                    "Last reliable camera reading: {level}/255",
+                    "آخر قراءة موثوقة للكاميرا: {level}/255",
+                ).format(level=e.last_reliable_level)
+                status = "\n".join(part for part in (status, reliable) if part)
             self.decision_label.setText(
                 self.tr(
                     "Last image: {image}/255 · Curve: {raw}% · After guards: {target}% · Screen: {current}%",
                     "آخر صورة: {image}/255 · المنحنى: {raw}% · بعد الحماية: {target}% · الشاشة: {current}%",
                 ).format(**decision)
-                + ("\n" + self.tr(*reason) if reason else "")
+                + ("\n" + status if status else "")
                 if decision
-                else ""
+                else status
             )
             release = e.update_client.release
             self.session_home_button.setText(

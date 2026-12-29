@@ -96,6 +96,7 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
         self.tray_icon = None
         self.manual_offer = None
         self.last_meter = None
+        self.last_reliable_level = None
         self.history = deque(maxlen=180)
         self.health_events = deque(maxlen=50)
         self.pause_reasons = set()
@@ -235,6 +236,12 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
                 )
             )
             self.diagnostic = self.last_meter.get("reason", "image_curve")
+            if self.last_meter.get("quality", 0) >= 0.35 and self.diagnostic not in {
+                "exposure_settling",
+                "possible_cover",
+                "unstable",
+            }:
+                self.last_reliable_level = round(self.last_meter["level"], 1)
             self.sampling_budget.observe(self.last_meter)
             self.retry_attempt = 0
             if self.last_meter.get("manual"):
@@ -507,6 +514,7 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
         self.verified = False
         self.manual_offer = None
         self.last_meter = None
+        self.last_reliable_level = None
         self.history.clear()
         self.sampling_budget.reset()
 
