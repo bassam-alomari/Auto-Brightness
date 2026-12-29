@@ -1,3 +1,11 @@
+# 0.11.20
+
+- Retry failed external brightness restoration while preserving manual changes.
+- Cap the total time for DDC/CI transitions and discard unfinished readings on suspend.
+- Show the age of the last reliable light reading and flag when it needs refreshing.
+- Extend Windows Sandbox validation for updates started from the installed app.
+- Track DDC/CI read, write and Stop completion times.
+
 # 0.11.19
 
 - Restore external screen brightness independently when stopping.
