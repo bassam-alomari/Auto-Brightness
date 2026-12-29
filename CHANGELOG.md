@@ -1,3 +1,11 @@
+# 0.11.19
+
+- Restore external screen brightness independently when stopping.
+- Limit discovery waits and probe external displays independently.
+- Back off recurring monitor write failures and check reconnects directly.
+- Check packaged startup with saved custom curves and display profiles.
+- Show the most recent reliable light reading alongside the active brightness reason.
+
 # 0.11.18
 
 - Bound Windows DDC/CI requests so a stalled monitor does not block a healthy one.
