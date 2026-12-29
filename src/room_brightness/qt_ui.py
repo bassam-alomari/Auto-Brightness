@@ -1457,9 +1457,14 @@ class Window(
                     status = "\n".join(part for part in (status, current_reason) if part)
             if e.last_reliable_level is not None:
                 reliable = self.tr(
-                    "Last reliable camera reading: {level}/255",
-                    "آخر قراءة موثوقة للكاميرا: {level}/255",
-                ).format(level=e.last_reliable_level)
+                    "Last reliable camera reading: {level}/255 · {seconds}s ago",
+                    "آخر قراءة موثوقة للكاميرا: {level}/255 · قبل {seconds} ثانية",
+                ).format(
+                    level=e.last_reliable_level,
+                    seconds=max(0, int(time.monotonic() - e.last_reliable_at)),
+                )
+                if e.reliable_reading_stale:
+                    reliable += " · " + self.tr("Needs a fresh reading", "بحاجة إلى قراءة جديدة")
                 status = "\n".join(part for part in (status, reliable) if part)
             self.decision_label.setText(
                 self.tr(

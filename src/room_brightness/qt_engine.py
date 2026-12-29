@@ -97,6 +97,8 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
         self.manual_offer = None
         self.last_meter = None
         self.last_reliable_level = None
+        self.last_reliable_at = None
+        self.reliable_reading_stale = True
         self.history = deque(maxlen=180)
         self.health_events = deque(maxlen=50)
         self.pause_reasons = set()
@@ -242,6 +244,8 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
                 "unstable",
             }:
                 self.last_reliable_level = round(self.last_meter["level"], 1)
+                self.last_reliable_at = time.monotonic()
+                self.reliable_reading_stale = False
             self.sampling_budget.observe(self.last_meter)
             self.retry_attempt = 0
             if self.last_meter.get("manual"):
@@ -278,6 +282,8 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
     def session_pause(self, reason, paused):
         if paused:
             self.invalidate_auxiliary_readings()
+            if reason in ("sleep", "lock", "device"):
+                self.reliable_reading_stale = True
             if reason == "sleep":
                 self.pair_first = None
             self.pause_reasons.add(reason)
@@ -517,6 +523,8 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
         self.manual_offer = None
         self.last_meter = None
         self.last_reliable_level = None
+        self.last_reliable_at = None
+        self.reliable_reading_stale = True
         self.history.clear()
         self.sampling_budget.reset()
 
@@ -790,6 +798,7 @@ class Engine(ReviewEngine, Experience, Lifecycle, ui.App):
         if self.timer is not None:
             self.root.after_cancel(self.timer)
         self.timer = self.root.after(delay * 1000, self.retry_camera)
+        self.reliable_reading_stale = True
         self.diagnostic = "camera_retry"
         self.status_title.set(self.t("watching"))
         if disconnected:
