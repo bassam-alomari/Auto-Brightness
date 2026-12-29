@@ -136,10 +136,7 @@ class Lifecycle:
                 if sum(d["id"] == self.camera_id for d in cameras) != 1:
                     return None
                 target = self.preferences["display_target"]
-                if (
-                    target != "internal"
-                    and sum(d["id"] == target for d in monitors.list_displays()) != 1
-                ):
+                if target != "internal" and not monitors.available(target):
                     return None
                 ui.brightness(display=target)  # Read the exact saved display before resuming.
                 return cameras

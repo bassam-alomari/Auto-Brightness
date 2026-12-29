@@ -166,7 +166,6 @@ class MultiDisplays:
                 current = control.read()
                 if cancel.is_set():
                     continue
-                record["failures"] = 0
                 if record["controller"] is None:
                     record["original"] = control.verify()
                     record["controller"] = AdaptiveController(mapping="image", expected=current)
@@ -202,6 +201,8 @@ class MultiDisplays:
                         record["original"] = current
                     else:
                         controller.committed(current)
+                record["failures"] = 0
+                record["retry"] = 0
                 self.status[identity] = dict(
                     state="manual_hold"
                     if now < controller.hold_until

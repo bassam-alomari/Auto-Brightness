@@ -241,6 +241,16 @@ def list_displays(native=None):
     return displays
 
 
+def available(identity):
+    from .ddc_worker import request
+
+    try:
+        request(identity, operation="brightness", value=None)
+    except (OSError, RuntimeError):
+        return False
+    return True
+
+
 @contextmanager
 def selected(native=None, target=None):
     native = native or Native()
