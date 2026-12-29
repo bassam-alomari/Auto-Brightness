@@ -140,10 +140,36 @@ def main():
         from pathlib import Path
 
         with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            settings = directory / "settings.json"
+            curve = [[12, 0], [19, 25], [40, 100]]
+            profiles = {"saved-external-display": {"low": 13, "high": 72}}
+            settings.write_text(
+                json.dumps(
+                    dict(
+                        low=13,
+                        high=72,
+                        brightness_curve="custom",
+                        custom_points=curve,
+                        display_profiles=profiles,
+                    )
+                ),
+                encoding="utf-8",
+            )
             root = Scheduler()
-            root._brightness_backend = Engine(root, discover=False, directory=Path(folder))
-            root.after(500, root._brightness_backend.close)
+            engine = Engine(root, discover=False, directory=directory)
+            root._brightness_backend = engine
+            root.after(500, engine.close)
             run_desktop(root)
+            from .settings import load_settings
+
+            loaded = load_settings(directory)
+            if loaded["custom_points"] != curve or loaded["display_profiles"] != profiles:
+                parser.exit(
+                    1, "Desktop smoke check did not preserve the saved curve or display profile.\n"
+                )
+            if (loaded["low"], loaded["high"]) != (13, 72):
+                parser.exit(1, "Desktop smoke check did not preserve the saved brightness range.\n")
         print("Desktop smoke check passed: " + __version__)
         return
     language = system_language()
