@@ -137,6 +137,7 @@ class MultiDisplays:
         self.states = {}
         self.status = {}
         self.profile_cache = {}
+        self.pending_restore = {}
 
     def process(
         self, reading, preferences, power, cancel, now=None, factory=DisplayControl, meter=None
@@ -154,6 +155,7 @@ class MultiDisplays:
         for identity in targets:
             if identity == preferences["display_target"] or cancel.is_set():
                 continue
+            self.pending_restore.pop(identity, None)
             record = self.states.setdefault(identity, dict(controller=None, original=None, retry=0))
             if now < record["retry"]:
                 continue
@@ -259,6 +261,12 @@ class MultiDisplays:
         with ThreadPoolExecutor(max_workers=8) as executor:
             outcomes = list(executor.map(restore_one, self.states.items()))
         results = {identity: state for identity, state, _ in outcomes if state}
+        for identity, state, _ in outcomes:
+            record = self.states[identity]
+            controller = record["controller"]
+            if state == "restore_failed" and record["original"] is not None and controller:
+                if controller.expected is not None:
+                    self.pending_restore[identity] = (record["original"], controller.expected)
         self.states.clear()
         self.profile_cache.clear()
         self.status = {identity: dict(state=state) for identity, state in results.items()}
@@ -266,3 +274,21 @@ class MultiDisplays:
             if reason:
                 self.status[identity]["reason"] = reason
         return results
+
+    def retry_restore(self, identity, factory=DisplayControl):
+        from .recovery import error_category
+
+        previous, expected = self.pending_restore[identity]
+        try:
+            control = factory(identity)
+            current = control.read()
+            if current == expected and current != previous:
+                control.write(previous)
+            state = "restored" if current in (expected, previous) else "manual_preserved"
+        except (RuntimeError, OSError) as error:
+            self.status[identity] = dict(
+                state="restore_failed", reason=error_category("restore", error)
+            )
+            return
+        self.pending_restore.pop(identity)
+        self.status[identity] = dict(state=state)

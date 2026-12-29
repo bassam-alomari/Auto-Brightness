@@ -4,7 +4,15 @@ import copy
 import math
 from PySide6.QtCore import QPoint, QRectF, Qt, QTimer, QVariantAnimation
 from PySide6.QtGui import QColor, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
-from PySide6.QtWidgets import QPushButton, QLabel, QTabBar, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QInputDialog,
+    QPushButton,
+    QLabel,
+    QTabBar,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
 from .tuning_ui import ToolDialog, CompareDialog
 from .comfort_ui import CurveEditor
 from .comfort import valid_points
@@ -394,6 +402,9 @@ class HelpDialog(ToolDialog):
     def __init__(self, window):
         super().__init__(window, ("Control status and help", "حالة التحكم والمساعدة"))
         self.message = self.text("", "")
+        self.retry_button = self.button(
+            "Retry screen restoration", "إعادة محاولة استعادة السطوع", self.retry_restore
+        )
         self.text(
             "Camera: close other camera apps and check Windows camera permissions. External screens: enable DDC/CI in the screen menu and check cable/dock support. Internal screen: update the display driver. A failed restoration requires manual brightness correction.",
             "الكاميرا: أغلق تطبيقات التصوير الأخرى وتحقق من أذونات ويندوز. الشاشة الخارجية: فعّل DDC/CI من قائمة الشاشة وتحقق من دعم الكابل أو المحوّل. الشاشة الداخلية: حدّث برنامج العرض. عند فشل الاستعادة، أعد السطوع يدويًا.",
@@ -405,7 +416,46 @@ class HelpDialog(ToolDialog):
         self.finished.connect(self.timer.stop)
         self.refresh()
 
+    def can_retry(self):
+        e = self.engine
+        return bool(e.secondary_displays.pending_restore) and not (
+            e.busy or e.running or e.resume_pending or e.pause_reasons
+        )
+
+    def retry_restore(self):
+        e = self.engine
+        if not self.can_retry():
+            return
+        pending = list(e.secondary_displays.pending_restore)
+        displays = {d["id"]: d["name"] for d in e.displays}
+        labels = [
+            f"{index + 1}. "
+            + displays.get(identity, self.window.tr("Additional display", "شاشة إضافية"))
+            for index, identity in enumerate(pending)
+        ]
+        label, accepted = QInputDialog.getItem(
+            self,
+            self.retry_button.text(),
+            self.window.tr("Screen", "الشاشة"),
+            labels,
+            editable=False,
+        )
+        if (
+            accepted
+            and self.can_retry()
+            and pending[labels.index(label)] in e.secondary_displays.pending_restore
+        ):
+            identity = pending[labels.index(label)]
+            e.work(
+                lambda: e.secondary_displays.retry_restore(identity),
+                lambda _: self.refresh(),
+                "restore_multi",
+            )
+            self.refresh()
+
     def refresh(self):
+        self.retry_button.setVisible(bool(self.engine.secondary_displays.pending_restore))
+        self.retry_button.setEnabled(self.can_retry())
         lines = [self.window.brightness_reason()]
         if self.engine.diagnostic in ("camera_error", "display_error", "camera_retry"):
             category = (
