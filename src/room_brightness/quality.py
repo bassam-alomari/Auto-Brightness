@@ -232,35 +232,36 @@ class MultiDisplays:
                 )
 
     def restore(self, enabled, cancel=None, factory=DisplayControl):
+        from concurrent.futures import ThreadPoolExecutor
         from .recovery import error_category
 
-        results = {}
-        failures = {}
-        for identity, record in list(self.states.items()):
+        def restore_one(item):
+            identity, record = item
             if (
                 record["original"] is None
                 and self.status.get(identity, {}).get("state") == "brightness_verification_failed"
             ):
-                results[identity] = "restore_failed"
-                failures[identity] = "brightness_verification_failed"
-                continue
+                return identity, "restore_failed", "brightness_verification_failed"
             if not enabled or record["original"] is None:
-                continue
+                return identity, None, None
             try:
                 control = factory(identity)
                 current = control.read()
                 controller = record["controller"]
                 if controller and controller.observe(current, time.monotonic()):
-                    results[identity] = "manual_preserved"
-                else:
-                    control.write(record["original"])
-                    results[identity] = "restored"
+                    return identity, "manual_preserved", None
+                control.write(record["original"])
+                return identity, "restored", None
             except Exception as error:
-                results[identity] = "restore_failed"
-                failures[identity] = error_category("restore", error)
+                return identity, "restore_failed", error_category("restore", error)
+
+        with ThreadPoolExecutor(max_workers=8) as executor:
+            outcomes = list(executor.map(restore_one, self.states.items()))
+        results = {identity: state for identity, state, _ in outcomes if state}
         self.states.clear()
         self.profile_cache.clear()
         self.status = {identity: dict(state=state) for identity, state in results.items()}
-        for identity, reason in failures.items():
-            self.status[identity]["reason"] = reason
+        for identity, _, reason in outcomes:
+            if reason:
+                self.status[identity]["reason"] = reason
         return results
