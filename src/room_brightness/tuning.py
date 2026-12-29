@@ -163,10 +163,20 @@ class Performance:
         self.captures = 0
         self._timings = {
             stage: deque(maxlen=60)
-            for stage in ("camera", "pair_gap", "display_read", "decision", "display_ramp")
+            for stage in (
+                "camera",
+                "pair_gap",
+                "display_read",
+                "decision",
+                "display_ramp",
+                "ddc_read",
+                "ddc_write",
+                "stop",
+            )
         }
         self._timing_lock = Lock()
         self._start_at = None
+        self._stop_at = None
         self._first_change_ms = None
 
     def measure(self, stage, operation, *args, **kwargs):
@@ -198,6 +208,13 @@ class Performance:
     def stop_requested(self):
         with self._timing_lock:
             self._start_at = None
+            self._stop_at = time.perf_counter()
+
+    def stop_completed(self):
+        with self._timing_lock:
+            started, self._stop_at = self._stop_at, None
+        if started is not None:
+            self.record("stop", time.perf_counter() - started)
 
     def timing_summary(self):
         with self._timing_lock:

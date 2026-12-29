@@ -102,18 +102,24 @@ class PreferenceEvidence:
 
 
 class DisplayControl:
-    def __init__(self, identity):
+    def __init__(self, identity, performance=None):
         self.identity = identity
+        self.performance = performance
 
     def read(self):
         from .brightness import brightness
 
+        if self.performance and self.identity != "internal":
+            return self.performance.measure("ddc_read", brightness, display=self.identity)
         return brightness(display=self.identity)
 
     def write(self, value):
         from .brightness import brightness
 
-        actual = brightness(value, display=self.identity)
+        if self.performance and self.identity != "internal":
+            actual = self.performance.measure("ddc_write", brightness, value, display=self.identity)
+        else:
+            actual = brightness(value, display=self.identity)
         if self.identity == "internal" and actual != value:
             raise RuntimeError("Brightness readback mismatch.")
         return actual
@@ -133,15 +139,14 @@ class DisplayControl:
 
 
 class MultiDisplays:
-    def __init__(self):
+    def __init__(self, performance=None):
+        self.performance = performance
         self.states = {}
         self.status = {}
         self.profile_cache = {}
         self.pending_restore = {}
 
-    def process(
-        self, reading, preferences, power, cancel, now=None, factory=DisplayControl, meter=None
-    ):
+    def process(self, reading, preferences, power, cancel, now=None, factory=None, meter=None):
         from .adaptive import AdaptiveController
         from .experience import effective_curve
         from .tuning import transition_duration
@@ -163,7 +168,7 @@ class MultiDisplays:
             if measurement is None or cancel.is_set():
                 self.status[identity] = dict(state="camera_unavailable")
                 continue
-            control = factory(identity)
+            control = factory(identity) if factory else DisplayControl(identity, self.performance)
             try:
                 current = control.read()
                 if cancel.is_set():
@@ -234,7 +239,7 @@ class MultiDisplays:
                     retry_at=record["retry"] if math.isfinite(record["retry"]) else None,
                 )
 
-    def restore(self, enabled, cancel=None, factory=DisplayControl):
+    def restore(self, enabled, cancel=None, factory=None):
         from concurrent.futures import ThreadPoolExecutor
         from .recovery import error_category
 
@@ -248,7 +253,9 @@ class MultiDisplays:
             if not enabled or record["original"] is None:
                 return identity, None, None
             try:
-                control = factory(identity)
+                control = (
+                    factory(identity) if factory else DisplayControl(identity, self.performance)
+                )
                 current = control.read()
                 controller = record["controller"]
                 if controller and controller.observe(current, time.monotonic()):
@@ -275,12 +282,12 @@ class MultiDisplays:
                 self.status[identity]["reason"] = reason
         return results
 
-    def retry_restore(self, identity, factory=DisplayControl):
+    def retry_restore(self, identity, factory=None):
         from .recovery import error_category
 
         previous, expected = self.pending_restore[identity]
         try:
-            control = factory(identity)
+            control = factory(identity) if factory else DisplayControl(identity, self.performance)
             current = control.read()
             if current == expected and current != previous:
                 control.write(previous)

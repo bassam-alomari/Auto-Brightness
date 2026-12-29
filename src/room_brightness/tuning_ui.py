@@ -484,8 +484,8 @@ class PerformanceDialog(ToolDialog):
             ).format(memory=memory, **{k: v for k, v in row.items() if k != "memory"})
             + "\n\n"
             + self.window.tr(
-                "Recent median time (ms)\nCamera request: {camera}\nWait between camera readings: {pair_gap}\nDisplay read: {display_read}\nDecision: {decision}\nBrightness transition, including pacing: {display_ramp}",
-                "الزمن الوسيط للعمليات الأخيرة (مللي ثانية)\nطلب الكاميرا: {camera}\nالانتظار بين القراءتين: {pair_gap}\nقراءة سطوع الشاشة: {display_read}\nقرار السطوع: {decision}\nانتقال السطوع مع مهلة التدرّج: {display_ramp}",
+                "Recent median time (ms)\nCamera request: {camera}\nWait between camera readings: {pair_gap}\nDisplay read: {display_read}\nDecision: {decision}\nBrightness transition, including pacing: {display_ramp}\nDDC/CI read: {ddc_read}\nDDC/CI write: {ddc_write}\nStop completion: {stop}",
+                "الزمن الوسيط للعمليات الأخيرة (مللي ثانية)\nطلب الكاميرا: {camera}\nالانتظار بين القراءتين: {pair_gap}\nقراءة سطوع الشاشة: {display_read}\nقرار السطوع: {decision}\nانتقال السطوع مع مهلة التدرّج: {display_ramp}\nقراءة DDC/CI: {ddc_read}\nكتابة DDC/CI: {ddc_write}\nاكتمال الإيقاف: {stop}",
             ).format(**timings)
             + "\n"
             + self.window.tr(

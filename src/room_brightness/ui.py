@@ -540,6 +540,8 @@ class App:
             self.high_label.config(text=f"{self.high.get()}%")
 
     def set_status(self, title, description, **values):
+        if title == "stopped" and hasattr(self, "performance"):
+            self.performance.stop_completed()
         self.status_state = (title, description, values)
         self.render_status()
 

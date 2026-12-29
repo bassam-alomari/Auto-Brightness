@@ -92,6 +92,9 @@ class TuningTests(unittest.TestCase):
                 "display_read": None,
                 "decision": 2.0,
                 "display_ramp": None,
+                "ddc_read": None,
+                "ddc_write": None,
+                "stop": None,
             },
         )
 
