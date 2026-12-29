@@ -18,7 +18,10 @@ def serve(request_json):
         print(json.dumps(response), flush=True)
 
     try:
-        if request["operation"] == "smooth":
+        if request["operation"] == "enumerate":
+            with monitors.Native().handles() as items:
+                result = [(identity, name) for identity, name, _ in items]
+        elif request["operation"] == "smooth":
             result = monitors.smooth(
                 request["start"],
                 request["target"],
@@ -76,7 +79,7 @@ def request(identity, *, cancel=None, progress=None, timeout=4, **payload):
                 raise RuntimeError(response["error"])
             if "result" in response:
                 result = response["result"]
-                return tuple(result) if isinstance(result, list) else result
+                return tuple(result) if payload["operation"] == "smooth" else result
             if progress is not None:
                 progress(response["progress"])
                 deadline = monotonic() + timeout

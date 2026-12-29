@@ -209,8 +209,24 @@ def raw_value(minimum, maximum, percent):
 
 
 def list_displays(native=None):
-    native = native or Native()
     displays = [{"id": "internal", "name": "Built-in display"}]
+    if native is None:
+        from concurrent.futures import ThreadPoolExecutor
+        from .ddc_worker import request
+
+        candidates = request(None, operation="enumerate")
+
+        def probe(candidate):
+            identity, name = candidate
+            try:
+                value = request(identity, operation="brightness", value=None)
+            except (RuntimeError, OSError):
+                return None
+            return {"id": identity, "name": name, "brightness": value}
+
+        with ThreadPoolExecutor(max_workers=8) as executor:
+            displays.extend(display for display in executor.map(probe, candidates) if display)
+        return displays
     with native.handles() as items:
         for identity, name, handle in items:
             if not native.supported(handle):
