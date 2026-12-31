@@ -1,3 +1,9 @@
+# 0.11.21
+
+- Save pending external brightness restoration across app restarts.
+- Resume interrupted installer downloads and verify the complete file before installation.
+- Show recent DDC/CI timings and timeout counts per external display.
+
 # 0.11.20
 
 - Retry failed external brightness restoration while preserving manual changes.
