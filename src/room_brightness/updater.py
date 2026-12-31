@@ -37,13 +37,14 @@ class Redirects(urllib.request.HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def open_url(url):
+def open_url(url, offset=0):
     if not trusted(url):
         raise ValueError("Unexpected update URL.")
     request = urllib.request.Request(
         url,
         headers={
             "User-Agent": "AutoBrightness",
+            **({"Range": f"bytes={offset}-"} if offset else {}),
             "Accept": "application/vnd.github+json"
             if "api.github.com" in url
             else "application/octet-stream",
@@ -124,7 +125,7 @@ def download(asset, directory, cancel, progress):
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     destination = directory / asset["name"]
-    temporary = destination.with_suffix(".partial")
+    temporary = destination.with_suffix(f".{asset['sha256']}.partial")
     try:
         if destination.is_file():
             try:
@@ -133,27 +134,46 @@ def download(asset, directory, cancel, progress):
                 return destination
             except ValueError:
                 pass
-        received = 0
+        received = temporary.stat().st_size if temporary.is_file() else 0
+        if received >= asset["size"]:
+            temporary.unlink()
+            received = 0
         deadline = time.monotonic() + 900
         if cancel.is_set():
             raise RuntimeError("Download cancelled.")
-        with open_url(asset["url"]) as response, temporary.open("wb") as output:
-            while True:
-                if cancel.is_set() or time.monotonic() > deadline:
-                    raise RuntimeError("Download cancelled or timed out.")
-                block = response.read(262144)
-                if not block:
-                    break
-                received += len(block)
-                if received > asset["size"]:
-                    raise ValueError("Update exceeds expected size.")
-                output.write(block)
-                progress(round(100 * received / asset["size"]))
+        response = open_url(asset["url"], received) if received else open_url(asset["url"])
+        with response:
+            if received and getattr(response, "status", None) == 206:
+                expected = f"bytes {received}-{asset['size'] - 1}/{asset['size']}"
+                if response.headers.get("Content-Range") != expected:
+                    raise ValueError("Invalid update range response.")
+            else:
+                received = 0
+            with temporary.open("ab" if received else "wb") as output:
+                while True:
+                    if cancel.is_set() or time.monotonic() > deadline:
+                        raise RuntimeError("Download cancelled or timed out.")
+                    block = response.read(262144)
+                    if not block:
+                        break
+                    received += len(block)
+                    if received > asset["size"]:
+                        raise ValueError("Update exceeds expected size.")
+                    output.write(block)
+                    progress(round(100 * received / asset["size"]))
+        if received < asset["size"]:
+            raise ValueError("Update download is incomplete; retry to continue.")
         verify_file(temporary, asset)
         os.replace(temporary, destination)
         return destination
-    finally:
-        temporary.unlink(missing_ok=True)
+    except ValueError:
+        if (
+            not temporary.exists()
+            or temporary.stat().st_size >= asset["size"]
+            or received >= asset["size"]
+        ):
+            temporary.unlink(missing_ok=True)
+        raise
 
 
 class UpdateClient:
