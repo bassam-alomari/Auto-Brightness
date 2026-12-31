@@ -110,14 +110,18 @@ class DisplayControl:
         from .brightness import brightness
 
         if self.performance and self.identity != "internal":
-            return self.performance.measure("ddc_read", brightness, display=self.identity)
+            return self.performance.measure_display(
+                self.identity, "ddc_read", brightness, display=self.identity
+            )
         return brightness(display=self.identity)
 
     def write(self, value):
         from .brightness import brightness
 
         if self.performance and self.identity != "internal":
-            actual = self.performance.measure("ddc_write", brightness, value, display=self.identity)
+            actual = self.performance.measure_display(
+                self.identity, "ddc_write", brightness, value, display=self.identity
+            )
         else:
             actual = brightness(value, display=self.identity)
         if self.identity == "internal" and actual != value:

@@ -471,6 +471,8 @@ class PerformanceDialog(ToolDialog):
 
     def refresh(self):
         row = self.engine.performance.snapshot()
+        per_display = self.engine.performance.display_timings()
+        names = {display["id"]: display["name"] for display in self.engine.displays}
         memory = "—" if row["memory"] is None else f"{row['memory']:.1f}"
         timings = {
             stage: "—" if value is None else f"{value:.2f}"
@@ -492,6 +494,25 @@ class PerformanceDialog(ToolDialog):
                 "Start to first confirmed automatic change: {value} ms",
                 "من التشغيل إلى أول تغيير تلقائي مؤكّد: {value} مللي ثانية",
             ).format(value="—" if first is None else f"{first:.2f}")
+            + "".join(
+                "\n"
+                + names.get(identity, self.window.tr("External display", "شاشة خارجية"))
+                + ": "
+                + " · ".join(
+                    self.window.tr(
+                        "{operation}: {ms} ms, {timeouts} timeouts",
+                        "{operation}: {ms} مللي ثانية، {timeouts} مهلات",
+                    ).format(
+                        operation=self.window.tr("Read", "قراءة")
+                        if stage == "ddc_read"
+                        else self.window.tr("Write", "كتابة"),
+                        ms=milliseconds,
+                        timeouts=timeouts,
+                    )
+                    for stage, (milliseconds, timeouts) in stages.items()
+                )
+                for identity, stages in per_display.items()
+            )
         )
 
 

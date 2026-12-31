@@ -175,6 +175,7 @@ class Performance:
             )
         }
         self._timing_lock = Lock()
+        self._display_timings = {}
         self._start_at = None
         self._stop_at = None
         self._first_change_ms = None
@@ -185,6 +186,35 @@ class Performance:
             return operation(*args, **kwargs)
         finally:
             self.record(stage, time.perf_counter() - started)
+
+    def measure_display(self, identity, stage, operation, *args, **kwargs):
+        started = time.perf_counter()
+        timed_out = False
+        try:
+            return self.measure(stage, operation, *args, **kwargs)
+        except RuntimeError as error:
+            timed_out = "DDC/CI timeout" in str(error)
+            raise
+        finally:
+            elapsed = (time.perf_counter() - started) * 1000
+            with self._timing_lock:
+                if identity not in self._display_timings and len(self._display_timings) >= 16:
+                    self._display_timings.pop(next(iter(self._display_timings)))
+                stages = self._display_timings.setdefault(identity, {})
+                stages.setdefault(stage, deque(maxlen=60)).append((elapsed, timed_out))
+
+    def display_timings(self):
+        with self._timing_lock:
+            return {
+                identity: {
+                    stage: (
+                        round(median(ms for ms, _ in samples), 2),
+                        sum(failed for _, failed in samples),
+                    )
+                    for stage, samples in stages.items()
+                }
+                for identity, stages in self._display_timings.items()
+            }
 
     def record(self, stage, seconds):
         if type(seconds) not in (int, float) or not math.isfinite(seconds) or seconds < 0:
