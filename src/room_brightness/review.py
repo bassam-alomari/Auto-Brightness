@@ -8,7 +8,7 @@ from .experience import effective_curve
 
 class ReviewEngine:
     def init_review(self):
-        self.secondary_displays = MultiDisplays(self.performance)
+        self.secondary_displays = MultiDisplays(self.performance, self.directory)
         self.preference_evidence = PreferenceEvidence()
         self.aux_meter_lock = Lock()
         self.aux_meter_pending = set()

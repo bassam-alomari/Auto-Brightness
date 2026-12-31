@@ -139,12 +139,44 @@ class DisplayControl:
 
 
 class MultiDisplays:
-    def __init__(self, performance=None):
+    def __init__(self, performance=None, directory=None):
         self.performance = performance
         self.states = {}
         self.status = {}
         self.profile_cache = {}
+        import json
+
+        self.restore_journal = directory / "pending-external-restore.json" if directory else None
         self.pending_restore = {}
+        if self.restore_journal:
+            try:
+                with self.restore_journal.open("rb") as stream:
+                    payload = json.loads(stream.read(65537))
+                self.pending_restore = {
+                    key: tuple(pair)
+                    for key, pair in payload.items()
+                    if 0 < len(key) <= 1024
+                    and isinstance(pair, list)
+                    and len(pair) == 2
+                    and all(type(value) is int and 0 <= value <= 100 for value in pair)
+                }
+            except (OSError, ValueError, AttributeError):
+                pass
+        self.status.update({key: {"state": "restore_failed"} for key in self.pending_restore})
+
+    def save_restore_journal(self):
+        import json
+        import logging
+        from .recovery import write_atomic
+
+        if self.restore_journal:
+            try:
+                self.restore_journal.parent.mkdir(parents=True, exist_ok=True)
+                write_atomic(self.restore_journal, json.dumps(dict(self.pending_restore)))
+            except OSError:
+                logging.getLogger(__name__).warning(
+                    "Could not save pending brightness restoration."
+                )
 
     def process(self, reading, preferences, power, cancel, now=None, factory=None, meter=None):
         from .adaptive import AdaptiveController
@@ -160,7 +192,8 @@ class MultiDisplays:
         for identity in targets:
             if identity == preferences["display_target"] or cancel.is_set():
                 continue
-            self.pending_restore.pop(identity, None)
+            if self.pending_restore.pop(identity, None) is not None:
+                self.save_restore_journal()
             record = self.states.setdefault(identity, dict(controller=None, original=None, retry=0))
             if now < record["retry"]:
                 continue
@@ -274,6 +307,7 @@ class MultiDisplays:
             if state == "restore_failed" and record["original"] is not None and controller:
                 if controller.expected is not None:
                     self.pending_restore[identity] = (record["original"], controller.expected)
+        self.save_restore_journal()
         self.states.clear()
         self.profile_cache.clear()
         self.status = {identity: dict(state=state) for identity, state in results.items()}
@@ -298,4 +332,5 @@ class MultiDisplays:
             )
             return
         self.pending_restore.pop(identity)
+        self.save_restore_journal()
         self.status[identity] = dict(state=state)
